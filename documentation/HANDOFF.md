@@ -19,8 +19,14 @@
 - Legados removidos: `firebase.ts`, `ticketService.ts`, `NewTicketModal.tsx` e pacote `firebase`.
 - Nota de ambiente: `frontend/node_modules/@typescript/typescript-win32-x64/lib/tsc.exe` retornou `EPERM` no drive removível; typecheck validado via `node ..\backend\node_modules\typescript\bin\tsc -p tsconfig.app.json --noEmit`.
 
-## 4. Próximos Passos Imediatos
-1. Criar o projeto no Supabase, executar `supabase/migrations/001_initial_schema.sql` e `supabase/seed.sql`.
-2. Preencher `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e variáveis `SMTP_*` no `.env` (baseado em `.env.example`).
-3. Cadastrar usuários reais da Supervisão, Auxiliares e Gestão no Supabase Auth e vincular em `public.profiles`.
-4. Testar em produção com etiquetas físicas QR Code impressas nos ambientes e Unidades Móveis.
+## 4. Infraestrutura Publicada (Produção)
+- **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, região `sa-east-1`, status `ACTIVE_HEALTHY`).
+- **Vercel:** `https://sig-manu-senai-ourinhos.vercel.app` (projeto `prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`, deploy `dpl_ARPTgs5yRFsHP2ukc5Zq19dCZoxe` `READY`).
+- **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (branch `main`, tag `v2.0.0`).
+- **Usuários iniciais:** 3 perfis cadastrados no Supabase Auth + `public.profiles` (`supervisor`, `auxiliar`, `gestao`).
+
+## 5. Próximos Passos Imediatos
+1. Trocar a senha temporária inicial dos 3 usuários no primeiro acesso.
+2. Cadastrar os demais auxiliares/gestores reais no Supabase Auth e `public.profiles`.
+3. Configurar variáveis `SMTP_*` caso deseje envio real de e-mail pelo `/backend` em produção.
+4. Imprimir e fixar as placas QR Code pela aba **QR Codes** (`/?localId=<CODIGO>`).

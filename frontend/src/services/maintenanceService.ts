@@ -812,35 +812,34 @@ export const MaintenanceService = {
     const agora = new Date().toISOString();
 
     if (isSupabaseConfigured && supabase) {
-      const { data: created, error } = await supabase
-        .from('service_orders')
-        .insert({
-          environment_id: input.room.id,
-          environment_codigo: input.room.codigo,
-          environment_nome: input.room.nome,
-          environment_bloco: input.room.bloco,
-          environment_setor: input.room.setor,
-          categoria: input.categoria,
-          equipamento_nome: input.equipamento?.nome || null,
-          equipamento_patrimonio: input.equipamento?.patrimonio || null,
-          equipamento_serie: input.equipamento?.serie || null,
-          tipo_atendimento: input.tipoAtendimento,
-          finalidade: input.finalidade,
-          prioridade: input.prioridade,
-          status: 'novo',
-          solicitante_nome: input.solicitante.nome,
-          solicitante_nif: input.solicitante.nif,
-          solicitante_email: input.solicitante.email,
-          descricao: input.descricao,
-        })
-        .select('*')
-        .single();
+      // Usa RPC SECURITY DEFINER para permitir abertura anônima via QR Code
+      // sem liberar SELECT público na tabela service_orders (LGPD/PSI v.05)
+      const { data: created, error } = await supabase.rpc('create_public_service_order', {
+        p_environment_id: input.room.id,
+        p_environment_codigo: input.room.codigo,
+        p_environment_nome: input.room.nome,
+        p_environment_bloco: input.room.bloco,
+        p_environment_setor: input.room.setor,
+        p_categoria: input.categoria,
+        p_equipamento_nome: input.equipamento?.nome || null,
+        p_equipamento_patrimonio: input.equipamento?.patrimonio || null,
+        p_equipamento_serie: input.equipamento?.serie || null,
+        p_tipo_atendimento: input.tipoAtendimento,
+        p_finalidade: input.finalidade,
+        p_prioridade: input.prioridade,
+        p_solicitante_nome: input.solicitante.nome,
+        p_solicitante_nif: input.solicitante.nif,
+        p_solicitante_email: input.solicitante.email,
+        p_descricao: input.descricao,
+        p_fotos_count: input.fotosDataUrls.length,
+      });
 
-      if (error || !created) {
+      if (error || !created?.id) {
         throw new Error(error?.message || 'Erro ao registrar OS no Supabase.');
       }
 
-      // Upload múltiplo das fotos de abertura no Storage
+      // Upload múltiplo das fotos de abertura no Storage (sem .select() no insert anônimo)
+      const uploadedUrls: string[] = [];
       for (let i = 0; i < input.fotosDataUrls.length; i++) {
         const { storagePath, publicUrl } = await uploadPhotoToSupabase(
           input.fotosDataUrls[i],
@@ -848,7 +847,7 @@ export const MaintenanceService = {
           'ABERTURA',
           i
         );
-        await supabase.from('service_order_photos').insert({
+        const { error: photoErr } = await supabase.from('service_order_photos').insert({
           service_order_id: created.id,
           etapa: 'ABERTURA',
           storage_path: storagePath,
@@ -856,33 +855,41 @@ export const MaintenanceService = {
           mime_type: 'image/jpeg',
           created_by_name: input.solicitante.nome,
         });
+        if (photoErr) {
+          throw new Error(`OS ${created.numero_os} aberta, mas falha ao vincular foto: ${photoErr.message}`);
+        }
+        uploadedUrls.push(publicUrl);
       }
 
-      // Notificação in-app + auditoria
-      await supabase.from('in_app_notifications').insert({
-        service_order_id: created.id,
-        target_role: 'supervisor',
-        titulo: `Nova O.S. ${created.numero_os}`,
-        mensagem: `${input.room.nome} (${input.categoria}) — aberta por ${input.solicitante.nome}`,
-        tipo: 'ABERTURA',
-      });
-      await supabase.from('in_app_notifications').insert({
-        service_order_id: created.id,
-        target_role: 'gestao',
-        titulo: `Nova O.S. ${created.numero_os}`,
-        mensagem: `${input.room.nome} (${input.categoria}) — aguardando triagem`,
-        tipo: 'ABERTURA',
-      });
-      await supabase.from('audit_logs').insert({
-        service_order_id: created.id,
-        actor_nome: input.solicitante.nome,
-        actor_role: 'solicitante',
-        acao: 'OS_ABERTA_QR',
-        detalhes: { categoria: input.categoria, ambiente: input.room.codigo, fotos: input.fotosDataUrls.length },
-      });
+      const mapped: Ticket = {
+        id: created.id,
+        numeroOS: created.numero_os,
+        categoria: input.categoria,
+        equipamento: input.equipamento,
+        tipoAtendimento: input.tipoAtendimento,
+        finalidade: input.finalidade,
+        prioridade: input.prioridade,
+        status: 'novo',
+        etiquetas: [],
+        solicitante: input.solicitante,
+        ambiente: {
+          localId: input.room.id,
+          codigo: input.room.codigo,
+          localNome: input.room.nome,
+          bloco: input.room.bloco,
+          setor: input.room.setor,
+          isUnidadeMovel: input.room.isUnidadeMovel,
+        },
+        descricao: input.descricao,
+        fotosAvaria: uploadedUrls.length > 0 ? uploadedUrls : input.fotosDataUrls,
+        tecnicosDesignados: [],
+        materiais: [],
+        workLogs: [],
+        totalHHT: 0,
+        criadoEm: created.created_at || agora,
+        atualizadoEm: created.updated_at || agora,
+      };
 
-      const mapped = mapSupabaseTicket({ ...created, service_order_photos: [] });
-      mapped.fotosAvaria = input.fotosDataUrls;
       this.notifyBackendOpened(mapped);
       return mapped;
     }
