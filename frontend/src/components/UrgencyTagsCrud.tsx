@@ -22,7 +22,7 @@ const PRESET_COLORS = [
 ];
 
 export const UrgencyTagsCrud: React.FC<UrgencyTagsCrudProps> = ({ tags }) => {
-  const { isSupervisor } = useAuth();
+  const { canManageEnvsAndTags: isSupervisor } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UrgencyTag | null>(null);
   const [nome, setNome] = useState('');

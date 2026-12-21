@@ -33,7 +33,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
   rooms,
   onOpenQRPageForRoom,
 }) => {
-  const { isSupervisor } = useAuth();
+  const { canManageEnvsAndTags: isSupervisor } = useAuth();
   const [search, setSearch] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
   const [statusFiltro, setStatusFiltro] = useState<'TODOS' | 'ATIVOS' | 'INATIVOS'>('TODOS');

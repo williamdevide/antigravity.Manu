@@ -1,24 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Users, Plus, Pencil, Search, X, ShieldAlert } from 'lucide-react';
-import { UserProfile } from '../types';
+import { RoleDefinition, UserProfile } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
 
 interface UsersCrudProps {
   users: UserProfile[];
+  roleDefinitions: RoleDefinition[];
 }
 
-type EditableRole = 'supervisor' | 'auxiliar' | 'gestao';
+type EditableRole = 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
 
-const ROLE_BADGE: Record<string, string> = {
-  supervisor: 'bg-[#b01020] text-white',
-  admin: 'bg-[#b01020] text-white',
-  auxiliar: 'bg-[#004B8D] text-white',
-  gestao: 'bg-emerald-700 text-white',
-};
-
-export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
-  const { isSupervisor } = useAuth();
+export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) => {
+  const { currentUser, isAdmin, isGestao, isSupervisor, canManageUsers, refreshCurrentUser } = useAuth();
   const [search, setSearch] = useState('');
   const [roleFiltro, setRoleFiltro] = useState('TODOS');
 
@@ -35,9 +29,37 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // Matriz estrita de cargos permitidos para criação/edição
+  const allowedRoles: EditableRole[] = useMemo(() => {
+    if (isAdmin) return ['admin', 'gestao', 'supervisor', 'auxiliar', 'limpeza'];
+    if (isGestao) return ['gestao', 'supervisor', 'auxiliar', 'limpeza'];
+    if (isSupervisor) return ['supervisor', 'auxiliar', 'limpeza'];
+    return [];
+  }, [isAdmin, isGestao, isSupervisor]);
+
+  const getRoleDef = (code: string) => roleDefinitions.find((r) => r.code === code);
+
+  const canEditUser = (target: UserProfile) => {
+    if (target.uid === currentUser?.uid) return true;
+    if (isAdmin) return true;
+    if (isGestao) return target.role !== 'admin';
+    if (isSupervisor) return !['admin', 'gestao'].includes(target.role);
+    return false;
+  };
+
+  // Filtra visibilidade conforme hierarquia (admin fica oculto para outros cargos)
+  const visibleUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (isAdmin) return true;
+      if (isGestao) return u.role !== 'admin';
+      if (isSupervisor) return !['admin', 'gestao'].includes(u.role);
+      return u.uid === currentUser?.uid;
+    });
+  }, [users, isAdmin, isGestao, isSupervisor, currentUser?.uid]);
+
   const filtrados = useMemo(() => {
     const q = search.toLowerCase();
-    return users.filter((u) => {
+    return visibleUsers.filter((u) => {
       const okQ =
         !q ||
         u.nome.toLowerCase().includes(q) ||
@@ -46,14 +68,14 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
       const okRole = roleFiltro === 'TODOS' || u.role === roleFiltro;
       return okQ && okRole;
     });
-  }, [users, search, roleFiltro]);
+  }, [visibleUsers, search, roleFiltro]);
 
   const openCreate = () => {
     setEditing(null);
     setNome('');
     setEmail('');
     setNif('');
-    setRole('auxiliar');
+    setRole(allowedRoles.includes('auxiliar') ? 'auxiliar' : allowedRoles[0] || 'auxiliar');
     setSetor('Equipe de Manutenção');
     setEspecialidade('');
     setPassword('');
@@ -85,7 +107,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
       return;
     }
     if (!editing && (!email.includes('@') || password.length < 6)) {
-      setErro('Informe um e-mail válido e uma senha inicial com pelo menos 6 caracteres.');
+      setErro('Informe um e-mail válido e senha inicial com pelo menos 6 caracteres.');
       return;
     }
     if (editing && password.trim().length > 0 && password.trim().length < 6) {
@@ -105,6 +127,9 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
           ativo,
           newPassword: password.trim() || undefined,
         });
+        if (editing.uid === currentUser?.uid) {
+          await refreshCurrentUser();
+        }
       } else {
         await MaintenanceService.createTeamUser({
           nome,
@@ -124,38 +149,42 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
     }
   };
 
+  const isSelfOnly = !canManageUsers;
+
   return (
     <div className="space-y-4">
-      {!isSupervisor && (
-        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-2">
+      {isSelfOnly && (
+        <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-300 font-semibold flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 shrink-0" />
-          <span>Somente o perfil Supervisor pode cadastrar ou editar usuários da equipe.</span>
+          <span>Modo Meu Perfil: você pode editar apenas suas próprias informações e senha.</span>
         </div>
       )}
 
-      <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex-1 min-w-[220px] relative">
-          <Search className="w-4 h-4 text-[#4b5563] dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nome, e-mail ou NIF..."
-            className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none focus:ring-2 focus:ring-[#b01020]"
-          />
-        </div>
-        <div className="flex items-center gap-2 text-xs">
-          <select
-            value={roleFiltro}
-            onChange={(e) => setRoleFiltro(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
-          >
-            <option value="TODOS">Todos Perfis</option>
-            <option value="supervisor">Supervisor</option>
-            <option value="auxiliar">Auxiliar</option>
-            <option value="gestao">Gestão</option>
-          </select>
-          {isSupervisor && (
+      {!isSelfOnly && (
+        <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex-1 min-w-[220px] relative">
+            <Search className="w-4 h-4 text-[#4b5563] dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nome, e-mail ou NIF..."
+              className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none focus:ring-2 focus:ring-[#b01020]"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              value={roleFiltro}
+              onChange={(e) => setRoleFiltro(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+            >
+              <option value="TODOS">Todos os Cargos</option>
+              {allowedRoles.map((r) => (
+                <option key={r} value={r}>
+                  {getRoleDef(r)?.displayName || r}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={openCreate}
@@ -164,9 +193,9 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
               <Plus className="w-4 h-4" />
               <span>Novo Usuário</span>
             </button>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -176,56 +205,65 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
                 <th className="py-3 px-4">Nome</th>
                 <th className="py-3 px-4">E-mail</th>
                 <th className="py-3 px-4">NIF</th>
-                <th className="py-3 px-4">Perfil</th>
+                <th className="py-3 px-4">Cargo</th>
                 <th className="py-3 px-4">Setor / Especialidade</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtrados.map((u) => (
-                <tr key={u.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="py-3 px-4 font-semibold whitespace-nowrap">{u.nome}</td>
-                  <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">{u.email}</td>
-                  <td className="py-3 px-4 font-mono text-xs">{u.nif}</td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                        ROLE_BADGE[u.role] || 'bg-slate-600 text-white'
-                      }`}
-                    >
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-xs text-[#4b5563] dark:text-slate-400">
-                    <div>{u.setor || '—'}</div>
-                    {u.especialidade && <div className="text-[11px]">{u.especialidade}</div>}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        u.ativo !== false
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                      }`}
-                    >
-                      {u.ativo !== false ? 'Ativo' : 'Inativo'}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    {isSupervisor && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(u)}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#004B8D] dark:text-sky-400 hover:underline cursor-pointer"
+              {filtrados.map((u) => {
+                const def = getRoleDef(u.role);
+                return (
+                  <tr key={u.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td className="py-3 px-4 font-semibold whitespace-nowrap">
+                      {u.nome}
+                      {u.uid === currentUser?.uid && (
+                        <span className="ml-1.5 text-[10px] font-bold text-[#004B8D] dark:text-sky-400">
+                          (você)
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">{u.email}</td>
+                    <td className="py-3 px-4 font-mono text-xs">{u.nif}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full text-white"
+                        style={{ backgroundColor: def?.corHex || '#475569' }}
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Editar</span>
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                        {def?.displayName || u.role}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-[#4b5563] dark:text-slate-400">
+                      <div>{u.setor || '—'}</div>
+                      {u.especialidade && <div className="text-[11px]">{u.especialidade}</div>}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          u.ativo !== false
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                            : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                        }`}
+                      >
+                        {u.ativo !== false ? 'Ativo' : 'Inativo'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {canEditUser(u) && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(u)}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#004B8D] dark:text-sky-400 hover:underline cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -293,15 +331,18 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Perfil *</label>
+                  <label className="block text-xs font-bold mb-1">Cargo *</label>
                   <select
+                    disabled={isSelfOnly}
                     value={role}
                     onChange={(e) => setRole(e.target.value as EditableRole)}
-                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
+                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold disabled:opacity-60"
                   >
-                    <option value="auxiliar">Auxiliar de Manutenção</option>
-                    <option value="supervisor">Supervisor de Manutenção</option>
-                    <option value="gestao">Gestão / Direção</option>
+                    {(isSelfOnly ? [role] : allowedRoles).map((r) => (
+                      <option key={r} value={r}>
+                        {getRoleDef(r)?.displayName || r}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -314,7 +355,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
                     minLength={editing ? undefined : 6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={editing ? 'Deixe em branco p/ manter' : '••••••••'}
+                    placeholder={editing ? 'Em branco para manter' : '••••••••'}
                     className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
                 </div>
@@ -336,13 +377,13 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
                     type="text"
                     value={especialidade}
                     onChange={(e) => setEspecialidade(e.target.value)}
-                    placeholder="Ex: Elétrica, Hidráulica..."
+                    placeholder="Ex: Elétrica, Limpeza..."
                     className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
                 </div>
               </div>
 
-              {editing && (
+              {editing && !isSelfOnly && (
                 <label className="flex items-center gap-2 pt-1 cursor-pointer text-xs font-semibold">
                   <input type="checkbox" checked={ativo} onChange={() => setAtivo(!ativo)} />
                   <span>Usuário ativo no sistema</span>
@@ -362,7 +403,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users }) => {
                   disabled={saving}
                   className="px-5 py-2 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
-                  {saving ? 'Salvando...' : 'Salvar Usuário'}
+                  {saving ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>
             </div>

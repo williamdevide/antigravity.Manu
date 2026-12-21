@@ -2,6 +2,24 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [2.2.0] - 2026-12-21
+
+### Added
+- **Sincronização Realtime Completa (sem F5):** todas as 11 tabelas publicadas no `supabase_realtime` (`profiles`, `environments`, `urgency_tags`, `service_orders`, `service_order_assignees`, `service_order_photos`, `service_order_materials`, `work_logs`, `in_app_notifications`, `role_definitions`, `cleaning_logs`), event bus interno de 0ms na mesma aba e re-inscrição automática após login/troca de perfil em `App.tsx` e `AuthContext.tsx`.
+- **Visão Mobile-First do Auxiliar de Manutenção** (`AuxiliarMobileView.tsx`): fila touch-friendly (`A Iniciar`, `Executando`, `Aguard. Peça`, `Concluídas`) com botões grandes de 1-clique para iniciar execução, sinalizar falta de peça e abrir apontamento de HHT/fotos.
+- **Hierarquia Estrita de Cargos + CRUD de Cargos (`RolesCrud.tsx`):**
+  - `admin` gerencia todos e é o único que cria/edita outros `admin` e edita nomes/cores de cargos (`role_definitions`).
+  - `gestao` gerencia `gestao`, `supervisor`, `auxiliar` e `limpeza` (nunca `admin`).
+  - `supervisor` gerencia `supervisor`, `auxiliar` e `limpeza` (nunca `admin` nem `gestao`).
+  - `auxiliar` e `limpeza` editam apenas o próprio perfil (sem criar usuários nem mudar cargo).
+- **Módulo de Limpeza via QR Code (`CleaningMobileView.tsx` + `CleaningDashboard.tsx`):**
+  - Profissionais de `limpeza` escaneiam o QR Code do ambiente para **Iniciar Limpeza**, acompanham cronômetro ao vivo, **Finalizam** ao concluir ou **Cancelam** limpezas abertas por engano (enquanto `em_andamento`).
+  - Dashboard de Limpezas com filtros por período/ambiente/profissional, KPIs (concluídas, em andamento, tempo médio em min, canceladas), rankings por ambiente/profissional, histórico detalhado e exportação CSV.
+- Migration SQL `supabase/migrations/004_roles_hierarchy_realtime_cleaning.sql`.
+
+### Fixed
+- Alteração de usuários e criação de O.S. agora refletem instantaneamente na tela sem necessidade de recarregar (`F5`).
+
 ## [2.1.0] - 2026-12-21
 
 ### Added

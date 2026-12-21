@@ -13,7 +13,24 @@ import {
   Prioridade,
   WorkLog,
   InAppNotification,
+  RoleDefinition,
+  CleaningLog,
 } from '../types';
+
+export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
+  { code: 'admin', displayName: 'Administrador', description: 'Acesso total ao sistema, gestão de cargos e todos os usuários.', corHex: '#111827', hierarchyLevel: 100, isSystem: true, ativo: true },
+  { code: 'gestao', displayName: 'Gestão', description: 'Visão estratégica, indicadores, gestão de gestão, supervisão, auxiliares e limpeza.', corHex: '#059669', hierarchyLevel: 80, isSystem: true, ativo: true },
+  { code: 'supervisor', displayName: 'Supervisor', description: 'Triagem, urgência, aprovação de O.S., gestão de supervisão, auxiliares e limpeza.', corHex: '#b01020', hierarchyLevel: 60, isSystem: true, ativo: true },
+  { code: 'auxiliar', displayName: 'Auxiliar de Manutenção', description: 'Execução de O.S. designadas, HHT e fotos (visão mobile-first).', corHex: '#004B8D', hierarchyLevel: 40, isSystem: true, ativo: true },
+  { code: 'limpeza', displayName: 'Limpeza', description: 'Registro de início/fim/cancelamento de limpezas via QR Code.', corHex: '#0891b2', hierarchyLevel: 40, isSystem: true, ativo: true },
+];
+
+// Event bus interno para atualização instantânea em 0ms na mesma aba (sem F5)
+function emitRefresh(topic: 'tickets' | 'rooms' | 'tags' | 'users' | 'roles' | 'cleanings' | 'notifications') {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(`sigmanu:refresh:${topic}`));
+  }
+}
 
 // =============================================================================
 // DADOS INICIAIS (SEM DADOS PESSOAIS REAIS — CONFORMIDADE LGPD / PSI v.05)
@@ -443,6 +460,8 @@ const KEYS = {
   rooms: 'sigmanu_v2_rooms',
   tags: 'sigmanu_v2_tags',
   users: 'sigmanu_v2_users',
+  roles: 'sigmanu_v2_roles',
+  cleanings: 'sigmanu_v2_cleanings',
   notifications: 'sigmanu_v2_notifications',
   settings: 'sigmanu_v2_settings',
 };
@@ -642,14 +661,20 @@ export const MaintenanceService = {
 
       fetchAll();
       const rt = supabase
-        .channel('sigmanu_tickets_rt')
+        .channel(`sigmanu_tickets_rt_${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_orders' }, fetchAll)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_assignees' }, fetchAll)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_photos' }, fetchAll)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'work_logs' }, fetchAll)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_materials' }, fetchAll)
         .subscribe();
 
+      const onLocalRefresh = () => fetchAll();
+      window.addEventListener('sigmanu:refresh:tickets', onLocalRefresh);
+
       return () => {
         supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:tickets', onLocalRefresh);
       };
     }
 
@@ -1715,7 +1740,7 @@ export const MaintenanceService = {
     nome: string;
     email: string;
     nif: string;
-    role: 'supervisor' | 'auxiliar' | 'gestao';
+    role: 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
     setor?: string;
     especialidade?: string;
     password: string;
@@ -1731,6 +1756,7 @@ export const MaintenanceService = {
         p_password: input.password,
       });
       if (error) throw new Error(error.message);
+      emitRefresh('users');
       return;
     }
 
@@ -1746,6 +1772,7 @@ export const MaintenanceService = {
       ativo: true,
     });
     writeStorage(KEYS.users, list, 'USERS_UPDATED');
+    emitRefresh('users');
   },
 
   async updateTeamUser(
@@ -1753,7 +1780,7 @@ export const MaintenanceService = {
     input: {
       nome: string;
       nif: string;
-      role: 'supervisor' | 'auxiliar' | 'gestao';
+      role: 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
       setor?: string;
       especialidade?: string;
       ativo: boolean;
@@ -1772,6 +1799,7 @@ export const MaintenanceService = {
         p_new_password: input.newPassword?.trim() || null,
       });
       if (error) throw new Error(error.message);
+      emitRefresh('users');
       return;
     }
 
@@ -1793,6 +1821,280 @@ export const MaintenanceService = {
       ),
       'USERS_UPDATED'
     );
+    emitRefresh('users');
+  },
+
+  // ===========================================================================
+  // CRUD DE CARGOS (EXCLUSIVO DO ADMIN)
+  // ===========================================================================
+
+  subscribeRoleDefinitions(callback: (roles: RoleDefinition[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchRoles = async () => {
+        const { data, error } = await supabase!
+          .from('role_definitions')
+          .select('*')
+          .order('hierarchy_level', { ascending: false });
+        if (!error && data && data.length > 0) {
+          callback(
+            data.map((r: any) => ({
+              code: r.code,
+              displayName: r.display_name,
+              description: r.description || undefined,
+              corHex: r.cor_hex,
+              hierarchyLevel: r.hierarchy_level,
+              isSystem: Boolean(r.is_system),
+              ativo: Boolean(r.ativo),
+            }))
+          );
+        } else {
+          callback(DEFAULT_ROLE_DEFINITIONS);
+        }
+      };
+      fetchRoles();
+      const rt = supabase
+        .channel(`sigmanu_roles_rt_${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'role_definitions' }, fetchRoles)
+        .subscribe();
+      const onLocalRefresh = () => fetchRoles();
+      window.addEventListener('sigmanu:refresh:roles', onLocalRefresh);
+      return () => {
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:roles', onLocalRefresh);
+      };
+    }
+
+    callback(readStorage<RoleDefinition[]>(KEYS.roles, DEFAULT_ROLE_DEFINITIONS));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'ROLES_UPDATED') callback(event.data.payload);
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async updateRoleDefinition(code: string, patch: Partial<RoleDefinition>): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const payload: Record<string, unknown> = {};
+      if (patch.displayName !== undefined) payload.display_name = patch.displayName.trim();
+      if (patch.description !== undefined) payload.description = patch.description.trim() || null;
+      if (patch.corHex !== undefined) payload.cor_hex = patch.corHex;
+      if (patch.hierarchyLevel !== undefined) payload.hierarchy_level = patch.hierarchyLevel;
+      if (patch.ativo !== undefined) payload.ativo = patch.ativo;
+      const { error } = await supabase.from('role_definitions').update(payload).eq('code', code);
+      if (error) throw new Error(error.message);
+      emitRefresh('roles');
+      return;
+    }
+
+    const list = readStorage<RoleDefinition[]>(KEYS.roles, DEFAULT_ROLE_DEFINITIONS);
+    writeStorage(KEYS.roles, list.map((r) => (r.code === code ? { ...r, ...patch } : r)), 'ROLES_UPDATED');
+    emitRefresh('roles');
+  },
+
+  async createRoleDefinition(input: {
+    code: string;
+    displayName: string;
+    description?: string;
+    corHex: string;
+    hierarchyLevel: number;
+  }): Promise<void> {
+    const normalizedCode = input.code
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9_]+/g, '_');
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('role_definitions').insert({
+        code: normalizedCode,
+        display_name: input.displayName.trim(),
+        description: input.description?.trim() || null,
+        cor_hex: input.corHex,
+        hierarchy_level: input.hierarchyLevel,
+        is_system: false,
+        ativo: true,
+      });
+      if (error) throw new Error(error.message);
+      emitRefresh('roles');
+      return;
+    }
+
+    const list = readStorage<RoleDefinition[]>(KEYS.roles, DEFAULT_ROLE_DEFINITIONS);
+    list.push({
+      code: normalizedCode,
+      displayName: input.displayName.trim(),
+      description: input.description?.trim(),
+      corHex: input.corHex,
+      hierarchyLevel: input.hierarchyLevel,
+      isSystem: false,
+      ativo: true,
+    });
+    writeStorage(KEYS.roles, list, 'ROLES_UPDATED');
+    emitRefresh('roles');
+  },
+
+  // ===========================================================================
+  // MÓDULO LIMPEZA (INÍCIO / FIM / CANCELAMENTO VIA QR CODE)
+  // ===========================================================================
+
+  subscribeCleaningLogs(callback: (logs: CleaningLog[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchLogs = async () => {
+        const { data, error } = await supabase!
+          .from('cleaning_logs')
+          .select('*')
+          .order('iniciado_em', { ascending: false })
+          .limit(300);
+        if (!error && data) {
+          callback(
+            data.map((c: any) => ({
+              id: c.id,
+              environmentId: c.environment_id || undefined,
+              environmentCodigo: c.environment_codigo,
+              environmentNome: c.environment_nome,
+              environmentBloco: c.environment_bloco,
+              environmentSetor: c.environment_setor,
+              profissionalId: c.profissional_id,
+              profissionalNome: c.profissional_nome,
+              profissionalNif: c.profissional_nif,
+              status: c.status,
+              iniciadoEm: c.iniciado_em,
+              finalizadoEm: c.finalizado_em || undefined,
+              canceladoEm: c.cancelado_em || undefined,
+              motivoCancelamento: c.motivo_cancelamento || undefined,
+              duracaoMinutos: c.duracao_minutos !== null ? Number(c.duracao_minutos) : undefined,
+              observacao: c.observacao || undefined,
+            }))
+          );
+        }
+      };
+      fetchLogs();
+      const rt = supabase
+        .channel(`sigmanu_cleanings_rt_${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'cleaning_logs' }, fetchLogs)
+        .subscribe();
+      const onLocalRefresh = () => fetchLogs();
+      window.addEventListener('sigmanu:refresh:cleanings', onLocalRefresh);
+      return () => {
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:cleanings', onLocalRefresh);
+      };
+    }
+
+    callback(readStorage<CleaningLog[]>(KEYS.cleanings, []));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'CLEANINGS_UPDATED') callback(event.data.payload);
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async startCleaning(room: RoomEnvironment, user: UserProfile): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('cleaning_logs').insert({
+        environment_id: room.id,
+        environment_codigo: room.codigo,
+        environment_nome: room.nome,
+        environment_bloco: room.bloco,
+        environment_setor: room.setor,
+        profissional_id: user.uid,
+        profissional_nome: user.nome,
+        profissional_nif: user.nif,
+        status: 'em_andamento',
+      });
+      if (error) throw new Error(error.message);
+      emitRefresh('cleanings');
+      return;
+    }
+
+    const list = readStorage<CleaningLog[]>(KEYS.cleanings, []);
+    list.unshift({
+      id: `cl_${Date.now()}`,
+      environmentId: room.id,
+      environmentCodigo: room.codigo,
+      environmentNome: room.nome,
+      environmentBloco: room.bloco,
+      environmentSetor: room.setor,
+      profissionalId: user.uid,
+      profissionalNome: user.nome,
+      profissionalNif: user.nif,
+      status: 'em_andamento',
+      iniciadoEm: new Date().toISOString(),
+    });
+    writeStorage(KEYS.cleanings, list, 'CLEANINGS_UPDATED');
+    emitRefresh('cleanings');
+  },
+
+  async finishCleaning(cleaningId: string, observacao?: string): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('cleaning_logs')
+        .update({
+          status: 'concluida',
+          finalizado_em: agora,
+          observacao: observacao?.trim() || null,
+        })
+        .eq('id', cleaningId);
+      if (error) throw new Error(error.message);
+      emitRefresh('cleanings');
+      return;
+    }
+
+    const list = readStorage<CleaningLog[]>(KEYS.cleanings, []);
+    writeStorage(
+      KEYS.cleanings,
+      list.map((c) => {
+        if (c.id !== cleaningId) return c;
+        const durMin = Math.max(
+          0.1,
+          Math.round(((Date.now() - new Date(c.iniciadoEm).getTime()) / 60000) * 100) / 100
+        );
+        return {
+          ...c,
+          status: 'concluida',
+          finalizadoEm: agora,
+          duracaoMinutos: durMin,
+          observacao: observacao?.trim() || undefined,
+        };
+      }),
+      'CLEANINGS_UPDATED'
+    );
+    emitRefresh('cleanings');
+  },
+
+  async cancelCleaning(cleaningId: string, motivo?: string): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('cleaning_logs')
+        .update({
+          status: 'cancelada',
+          cancelado_em: agora,
+          motivo_cancelamento: motivo?.trim() || 'Cancelada antes da conclusão',
+        })
+        .eq('id', cleaningId);
+      if (error) throw new Error(error.message);
+      emitRefresh('cleanings');
+      return;
+    }
+
+    const list = readStorage<CleaningLog[]>(KEYS.cleanings, []);
+    writeStorage(
+      KEYS.cleanings,
+      list.map((c) =>
+        c.id === cleaningId
+          ? {
+              ...c,
+              status: 'cancelada',
+              canceladoEm: agora,
+              motivoCancelamento: motivo?.trim() || 'Cancelada antes da conclusão',
+            }
+          : c
+      ),
+      'CLEANINGS_UPDATED'
+    );
+    emitRefresh('cleanings');
   },
 
   getSettings(): NotificationSettings {

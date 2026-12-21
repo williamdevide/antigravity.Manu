@@ -21,11 +21,15 @@ interface NavbarProps {
 const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = {
   kanban: { title: 'Quadro Kanban', subtitle: 'Gestão visual do fluxo de Ordens de Serviço' },
   tabela: { title: 'Visão Tabela', subtitle: 'Consulta rápida e filtros detalhados' },
+  minhas_os: { title: 'Minhas O.S. (Mobile)', subtitle: 'Atendimentos designados em tempo real' },
   indicadores: { title: 'Indicadores & HHT', subtitle: 'Métricas de atendimento e hora-homem trabalhada' },
+  limpeza_painel: { title: 'Registrar Limpeza', subtitle: 'Início, término e cancelamento via QR Code' },
+  limpeza_dash: { title: 'Painel de Limpezas', subtitle: 'Limpezas por ambiente, profissional e tempo médio' },
   qrcodes: { title: 'Central de QR Codes', subtitle: 'Visualização em grade e exportação em PDF A4' },
   ambientes: { title: 'Ambientes & Salas', subtitle: 'Cadastro de salas, oficinas, laboratórios e unidades móveis' },
   etiquetas: { title: 'Grau de Necessidade', subtitle: 'Etiquetas de urgência com cor, nível e SLA' },
-  usuarios: { title: 'Usuários', subtitle: 'Equipe de Supervisão, Auxiliares e Gestão' },
+  usuarios: { title: 'Usuários', subtitle: 'Gestão hierárquica da equipe e perfis' },
+  cargos: { title: 'Cargos & Nomes', subtitle: 'Configuração de nomes e cores dos cargos (Admin)' },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({

@@ -10,20 +10,41 @@ interface AuthContextType {
   switchRole: (role: UserRole) => void;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
+  refreshCurrentUser: () => Promise<void>;
+  isAdmin: boolean;
+  isGestao: boolean;
   isSupervisor: boolean;
   isAuxiliar: boolean;
-  isGestao: boolean;
+  isLimpeza: boolean;
+  canManageUsers: boolean;
+  canManageEnvsAndTags: boolean;
   canTriage: boolean;
   canExecute: boolean;
   canViewAnalytics: boolean;
 }
 
 const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
+  admin: {
+    uid: 'adm_01',
+    nome: 'Administrador Demo',
+    email: 'admin.exemplo@sp.senai.br',
+    nif: '10000',
+    role: 'admin',
+    setor: 'Administração do Sistema',
+  },
+  gestao: {
+    uid: 'gest_01',
+    nome: 'Gestão Escolar',
+    email: 'direcao.ourinhos@sp.senai.br',
+    nif: '30001',
+    role: 'gestao',
+    setor: 'Direção / Coordenação',
+  },
   supervisor: {
     uid: 'sup_01',
     nome: 'Supervisor de Manutenção',
     email: 'manutencao.ourinhos@sp.senai.br',
-    nif: '11001',
+    nif: '10002',
     role: 'supervisor',
     setor: 'Supervisão de Manutenção',
   },
@@ -31,17 +52,17 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     uid: 'aux_01',
     nome: 'Auxiliar Manutenção A',
     email: 'auxiliar.a@sp.senai.br',
-    nif: '90011',
+    nif: '20001',
     role: 'auxiliar',
     setor: 'Equipe de Manutenção',
   },
-  gestao: {
-    uid: 'gest_01',
-    nome: 'Gestão Escolar',
-    email: 'direcao.ourinhos@sp.senai.br',
-    nif: '10001',
-    role: 'gestao',
-    setor: 'Direção / Coordenação',
+  limpeza: {
+    uid: 'limp_01',
+    nome: 'Equipe Limpeza 01',
+    email: 'limpeza.ourinhos@sp.senai.br',
+    nif: '40001',
+    role: 'limpeza',
+    setor: 'Conservação e Limpeza',
   },
 };
 
@@ -56,42 +77,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         return JSON.parse(saved) as UserProfile;
       } catch {
-        // ignora valor inválido
+        // ignora
       }
     }
-    return DEMO_USERS.supervisor;
+    return DEMO_USERS.admin;
   });
+
+  const loadProfile = async (userId: string, fallbackEmail?: string) => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (data) {
+      setCurrentUser({
+        uid: data.id,
+        nome: data.nome,
+        email: data.email,
+        nif: data.nif,
+        role: data.role as UserRole,
+        setor: data.setor || undefined,
+        especialidade: data.especialidade || undefined,
+        ativo: Boolean(data.ativo),
+      });
+    } else {
+      setCurrentUser({
+        uid: userId,
+        nome: fallbackEmail || 'Usuário SENAI',
+        email: fallbackEmail || '',
+        nif: '00000',
+        role: 'auxiliar',
+      });
+    }
+    setIsLoadingAuth(false);
+  };
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
-
-    const loadProfile = async (userId: string, fallbackEmail?: string) => {
-      const { data } = await supabase!
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
-      if (data) {
-        setCurrentUser({
-          uid: data.id,
-          nome: data.nome,
-          email: data.email,
-          nif: data.nif,
-          role: (data.role === 'admin' ? 'supervisor' : data.role) as UserRole,
-          setor: data.setor || undefined,
-          especialidade: data.especialidade || undefined,
-        });
-      } else {
-        setCurrentUser({
-          uid: userId,
-          nome: fallbackEmail || 'Usuário SENAI',
-          email: fallbackEmail || '',
-          nif: '00000',
-          role: 'gestao',
-        });
-      }
-      setIsLoadingAuth(false);
-    };
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
@@ -114,6 +138,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  // Mantém o perfil logado sincronizado em tempo real (sem F5)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !currentUser?.uid) return;
+    const userId = currentUser.uid;
+
+    const rt = supabase
+      .channel(`sigmanu_self_profile_${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        () => loadProfile(userId, currentUser.email)
+      )
+      .subscribe();
+
+    const onLocalRefresh = () => loadProfile(userId, currentUser.email);
+    window.addEventListener('sigmanu:refresh:users', onLocalRefresh);
+
+    return () => {
+      supabase!.removeChannel(rt);
+      window.removeEventListener('sigmanu:refresh:users', onLocalRefresh);
+    };
+  }, [currentUser?.uid]);
+
   useEffect(() => {
     if (!isSupabaseConfigured && currentUser) {
       localStorage.setItem('sigmanu_v2_user', JSON.stringify(currentUser));
@@ -127,7 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string): Promise<{ error?: string }> => {
     if (!isSupabaseConfigured || !supabase) {
-      setCurrentUser(DEMO_USERS.supervisor);
+      setCurrentUser(DEMO_USERS.admin);
       return {};
     }
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -140,14 +187,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await supabase.auth.signOut();
       setCurrentUser(null);
     } else {
-      setCurrentUser(DEMO_USERS.supervisor);
+      setCurrentUser(DEMO_USERS.admin);
+    }
+  };
+
+  const refreshCurrentUser = async () => {
+    if (isSupabaseConfigured && supabase && currentUser?.uid) {
+      await loadProfile(currentUser.uid, currentUser.email);
     }
   };
 
   const currentRole: UserRole = currentUser?.role || 'solicitante';
+  const isAdmin = currentRole === 'admin';
+  const isGestao = currentRole === 'gestao';
   const isSupervisor = currentRole === 'supervisor';
   const isAuxiliar = currentRole === 'auxiliar';
-  const isGestao = currentRole === 'gestao';
+  const isLimpeza = currentRole === 'limpeza';
 
   return (
     <AuthContext.Provider
@@ -159,12 +214,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         switchRole,
         signIn,
         signOut,
+        refreshCurrentUser,
+        isAdmin,
+        isGestao,
         isSupervisor,
         isAuxiliar,
-        isGestao,
-        canTriage: isSupervisor,
-        canExecute: isAuxiliar || isSupervisor,
-        canViewAnalytics: isSupervisor || isGestao,
+        isLimpeza,
+        canManageUsers: isAdmin || isGestao || isSupervisor,
+        canManageEnvsAndTags: isAdmin || isGestao || isSupervisor,
+        canTriage: isAdmin || isSupervisor,
+        canExecute: isAdmin || isSupervisor || isAuxiliar,
+        canViewAnalytics: isAdmin || isGestao || isSupervisor,
       }}
     >
       {children}

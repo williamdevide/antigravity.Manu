@@ -43,7 +43,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   teamProfiles,
   urgencyTags = DEFAULT_URGENCY_TAGS,
 }) => {
-  const { currentUser, isSupervisor, canExecute } = useAuth();
+  const { currentUser, canTriage: isSupervisor, canExecute } = useAuth();
   const conclusaoFileRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<ModalTab>('ficha');
@@ -506,7 +506,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {teamProfiles
-                    .filter((p) => p.role === 'auxiliar' || p.role === 'supervisor')
+                    .filter((p) => ['auxiliar', 'supervisor', 'admin'].includes(p.role))
                     .map((p) => {
                       const selected = designados.some((d) => d.uid === p.uid);
                       return (

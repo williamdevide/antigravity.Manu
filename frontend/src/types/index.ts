@@ -1,13 +1,52 @@
-export type UserRole = 'supervisor' | 'auxiliar' | 'gestao' | 'solicitante';
+export type UserRole =
+  | 'admin'
+  | 'gestao'
+  | 'supervisor'
+  | 'auxiliar'
+  | 'limpeza'
+  | 'solicitante';
 
 export type AppSection =
   | 'kanban'
   | 'tabela'
+  | 'minhas_os'
   | 'indicadores'
+  | 'limpeza_painel'
+  | 'limpeza_dash'
   | 'qrcodes'
   | 'ambientes'
   | 'etiquetas'
-  | 'usuarios';
+  | 'usuarios'
+  | 'cargos';
+
+export interface RoleDefinition {
+  code: string;
+  displayName: string;
+  description?: string;
+  corHex: string;
+  hierarchyLevel: number;
+  isSystem?: boolean;
+  ativo?: boolean;
+}
+
+export interface CleaningLog {
+  id: string;
+  environmentId?: string;
+  environmentCodigo: string;
+  environmentNome: string;
+  environmentBloco: string;
+  environmentSetor: string;
+  profissionalId: string;
+  profissionalNome: string;
+  profissionalNif: string;
+  status: 'em_andamento' | 'concluida' | 'cancelada';
+  iniciadoEm: string;
+  finalizadoEm?: string;
+  canceladoEm?: string;
+  motivoCancelamento?: string;
+  duracaoMinutos?: number;
+  observacao?: string;
+}
 
 export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL';
 
