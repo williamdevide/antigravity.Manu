@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Tags, Plus, Pencil, Trash2, X, Power, Clock } from 'lucide-react';
 import { UrgencyTag } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortPillButton } from './SortableHeader';
 
 interface UrgencyTagsCrudProps {
   tags: UrgencyTag[];
 }
+
+type TagSortKey = 'nome' | 'nivel' | 'slaHoras' | 'ativo';
 
 const PRESET_COLORS = [
   '#b01020',
@@ -31,6 +35,18 @@ export const UrgencyTagsCrud: React.FC<UrgencyTagsCrudProps> = ({ tags }) => {
   const [slaHoras, setSlaHoras] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { sortState, toggleSort, sortItems } = useTableSort<TagSortKey>();
+
+  const sortedTags = useMemo(
+    () =>
+      sortItems(tags, {
+        nome: (t) => t.nome,
+        nivel: (t) => t.nivel,
+        slaHoras: (t) => t.slaHoras ?? null,
+        ativo: (t) => (t.ativo !== false ? 'Ativo' : 'Inativo'),
+      }),
+    [tags, sortItems],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -118,8 +134,16 @@ export const UrgencyTagsCrud: React.FC<UrgencyTagsCrudProps> = ({ tags }) => {
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold text-[#4b5563] dark:text-slate-400 mr-1">Ordenar por:</span>
+        <SortPillButton label="Nome" sortKey="nome" sortState={sortState} onToggle={toggleSort} />
+        <SortPillButton label="Nível" sortKey="nivel" sortState={sortState} onToggle={toggleSort} />
+        <SortPillButton label="SLA" sortKey="slaHoras" sortState={sortState} onToggle={toggleSort} />
+        <SortPillButton label="Status" sortKey="ativo" sortState={sortState} onToggle={toggleSort} />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {tags.map((tag) => (
+        {sortedTags.map((tag) => (
           <div
             key={tag.id}
             className={`bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3 ${

@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ShieldCheck, Pencil, Plus, X, Lock } from 'lucide-react';
 import { RoleDefinition } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortPillButton } from './SortableHeader';
 
 interface RolesCrudProps {
   roles: RoleDefinition[];
 }
+
+type RoleSortKey = 'displayName' | 'code' | 'hierarchyLevel';
 
 const PRESETS = ['#111827', '#059669', '#b01020', '#004B8D', '#0891b2', '#7c3aed', '#ea580c', '#475569'];
 
@@ -21,6 +25,17 @@ export const RolesCrud: React.FC<RolesCrudProps> = ({ roles }) => {
   const [hierarchyLevel, setHierarchyLevel] = useState(40);
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { sortState, toggleSort, sortItems } = useTableSort<RoleSortKey>();
+
+  const sortedRoles = useMemo(
+    () =>
+      sortItems(roles, {
+        displayName: (r) => r.displayName,
+        code: (r) => r.code,
+        hierarchyLevel: (r) => r.hierarchyLevel,
+      }),
+    [roles, sortItems],
+  );
 
   if (!isAdmin) {
     return (
@@ -104,8 +119,15 @@ export const RolesCrud: React.FC<RolesCrudProps> = ({ roles }) => {
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold text-[#4b5563] dark:text-slate-400 mr-1">Ordenar por:</span>
+        <SortPillButton label="Nome" sortKey="displayName" sortState={sortState} onToggle={toggleSort} />
+        <SortPillButton label="Código" sortKey="code" sortState={sortState} onToggle={toggleSort} />
+        <SortPillButton label="Nível" sortKey="hierarchyLevel" sortState={sortState} onToggle={toggleSort} />
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {roles.map((r) => (
+        {sortedRoles.map((r) => (
           <div
             key={r.code}
             className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3"

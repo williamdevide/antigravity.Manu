@@ -9,15 +9,20 @@ import {
   MapPin,
 } from 'lucide-react';
 import { CleaningLog } from '../types';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortableHeader } from './SortableHeader';
 
 interface CleaningDashboardProps {
   logs: CleaningLog[];
 }
 
+type CleaningSortKey = 'iniciadoEm' | 'ambiente' | 'profissionalNome' | 'duracaoMinutos' | 'status';
+
 export const CleaningDashboard: React.FC<CleaningDashboardProps> = ({ logs }) => {
   const [periodo, setPeriodo] = useState<'1' | '7' | '30' | '90' | 'todos'>('30');
   const [envFiltro, setEnvFiltro] = useState('TODOS');
   const [profFiltro, setProfFiltro] = useState('TODOS');
+  const { sortState, toggleSort, sortItems } = useTableSort<CleaningSortKey>();
 
   const ambientes = useMemo(
     () => Array.from(new Set(logs.map((l) => `${l.environmentCodigo} — ${l.environmentNome}`))).sort(),
@@ -38,6 +43,18 @@ export const CleaningDashboard: React.FC<CleaningDashboardProps> = ({ logs }) =>
       return okData && okEnv && okProf;
     });
   }, [logs, periodo, envFiltro, profFiltro]);
+
+  const sortedFiltrados = useMemo(
+    () =>
+      sortItems(filtrados, {
+        iniciadoEm: (l) => new Date(l.iniciadoEm).getTime(),
+        ambiente: (l) => `${l.environmentCodigo} ${l.environmentNome}`,
+        profissionalNome: (l) => l.profissionalNome,
+        duracaoMinutos: (l) => l.duracaoMinutos ?? null,
+        status: (l) => l.status,
+      }),
+    [filtrados, sortItems],
+  );
 
   const stats = useMemo(() => {
     const concluidas = filtrados.filter((l) => l.status === 'concluida');
@@ -293,23 +310,23 @@ export const CleaningDashboard: React.FC<CleaningDashboardProps> = ({ logs }) =>
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 uppercase text-[11px] text-[#4b5563] dark:text-slate-400">
               <tr>
-                <th className="py-2.5 px-4">Início</th>
-                <th className="py-2.5 px-4">Ambiente</th>
-                <th className="py-2.5 px-4">Profissional</th>
-                <th className="py-2.5 px-4">Duração</th>
-                <th className="py-2.5 px-4">Status</th>
+                <SortableHeader label="Início" sortKey="iniciadoEm" sortState={sortState} onToggle={toggleSort} className="py-2.5 px-4" />
+                <SortableHeader label="Ambiente" sortKey="ambiente" sortState={sortState} onToggle={toggleSort} className="py-2.5 px-4" />
+                <SortableHeader label="Profissional" sortKey="profissionalNome" sortState={sortState} onToggle={toggleSort} className="py-2.5 px-4" />
+                <SortableHeader label="Duração" sortKey="duracaoMinutos" sortState={sortState} onToggle={toggleSort} className="py-2.5 px-4" />
+                <SortableHeader label="Status" sortKey="status" sortState={sortState} onToggle={toggleSort} className="py-2.5 px-4" />
                 <th className="py-2.5 px-4">Observação / Motivo</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtrados.length === 0 ? (
+              {sortedFiltrados.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-[#4b5563] dark:text-slate-400">
                     Nenhum registro encontrado.
                   </td>
                 </tr>
               ) : (
-                filtrados.slice(0, 50).map((l) => (
+                sortedFiltrados.slice(0, 50).map((l) => (
                   <tr key={l.id}>
                     <td className="py-2.5 px-4 font-mono whitespace-nowrap">
                       {new Date(l.iniciadoEm).toLocaleString('pt-BR')}

@@ -16,6 +16,25 @@ import {
 import { Ticket, TicketStatus, OsCategory, Prioridade } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortableHeader } from './SortableHeader';
+
+type TicketSortKey =
+  | 'numeroOS'
+  | 'categoria'
+  | 'ambiente'
+  | 'descricao'
+  | 'prioridade'
+  | 'totalHHT'
+  | 'status';
+
+const PRIORITY_WEIGHT: Record<Prioridade, number> = {
+  BAIXA: 1,
+  MEDIA: 2,
+  ALTA: 3,
+  URGENTE: 4,
+  EMERGENCIA: 5,
+};
 
 interface KanbanBoardProps {
   tickets: Ticket[];
@@ -90,6 +109,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [filterPrioridade, setFilterPrioridade] = useState<string>('TODAS');
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const { sortState, toggleSort, sortItems } = useTableSort<TicketSortKey>();
 
   const filteredTickets = tickets.filter((t) => {
     const term = searchTerm.toLowerCase();
@@ -104,6 +124,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     const matchesCat = filterCategoria === 'TODAS' || t.categoria === filterCategoria;
     const matchesPrio = filterPrioridade === 'TODAS' || t.prioridade === filterPrioridade;
     return matchesSearch && matchesCat && matchesPrio;
+  });
+
+  const sortedTickets = sortItems(filteredTickets, {
+    numeroOS: (t) => t.numeroOS,
+    categoria: (t) => t.categoria,
+    ambiente: (t) => t.ambiente.localNome,
+    descricao: (t) => t.descricao,
+    prioridade: (t) => PRIORITY_WEIGHT[t.prioridade] ?? 0,
+    totalHHT: (t) => t.totalHHT || 0,
+    status: (t) => t.status,
   });
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
@@ -330,18 +360,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-[#374151] dark:text-slate-300 font-bold uppercase text-[11px] border-b border-[#d8d9e0] dark:border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">O.S.</th>
-                  <th className="py-3 px-4">Categoria</th>
-                  <th className="py-3 px-4">Ambiente</th>
-                  <th className="py-3 px-4">Descrição</th>
-                  <th className="py-3 px-4">Prioridade</th>
-                  <th className="py-3 px-4">HHT</th>
-                  <th className="py-3 px-4">Status</th>
+                  <SortableHeader label="O.S." sortKey="numeroOS" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="Categoria" sortKey="categoria" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="Ambiente" sortKey="ambiente" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="Descrição" sortKey="descricao" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="Prioridade" sortKey="prioridade" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="HHT" sortKey="totalHHT" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                  <SortableHeader label="Status" sortKey="status" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                   <th className="py-3 px-4 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredTickets.map((t) => (
+                {sortedTickets.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => onSelectTicket(t)}

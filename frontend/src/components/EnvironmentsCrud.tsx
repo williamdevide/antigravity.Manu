@@ -13,11 +13,15 @@ import {
 import { RoomEnvironment } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortableHeader } from './SortableHeader';
 
 interface EnvironmentsCrudProps {
   rooms: RoomEnvironment[];
   onOpenQRPageForRoom: (roomCodigo: string) => void;
 }
+
+type EnvSortKey = 'codigo' | 'nome' | 'bloco' | 'tipo' | 'ativo';
 
 const TIPOS = [
   'Laboratório',
@@ -37,6 +41,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
   const [search, setSearch] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
   const [statusFiltro, setStatusFiltro] = useState<'TODOS' | 'ATIVOS' | 'INATIVOS'>('TODOS');
+  const { sortState, toggleSort, sortItems } = useTableSort<EnvSortKey>();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<RoomEnvironment | null>(null);
@@ -67,6 +72,18 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
       return okQ && okTipo && okStatus;
     });
   }, [rooms, search, tipoFiltro, statusFiltro]);
+
+  const sortedRooms = useMemo(
+    () =>
+      sortItems(filtrados, {
+        codigo: (r) => r.codigo,
+        nome: (r) => r.nome,
+        bloco: (r) => `${r.bloco} ${r.setor}`,
+        tipo: (r) => r.tipo,
+        ativo: (r) => (r.ativo ? 'Ativo' : 'Inativo'),
+      }),
+    [filtrados, sortItems],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -213,23 +230,23 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-[#374151] dark:text-slate-300 font-bold uppercase text-[11px] border-b border-[#d8d9e0] dark:border-slate-800">
               <tr>
-                <th className="py-3 px-4">Código</th>
-                <th className="py-3 px-4">Ambiente</th>
-                <th className="py-3 px-4">Bloco / Setor</th>
-                <th className="py-3 px-4">Tipo</th>
-                <th className="py-3 px-4">Status</th>
+                <SortableHeader label="Código" sortKey="codigo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Ambiente" sortKey="nome" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Bloco / Setor" sortKey="bloco" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Tipo" sortKey="tipo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Status" sortKey="ativo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                 <th className="py-3 px-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtrados.length === 0 ? (
+              {sortedRooms.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-xs text-[#4b5563] dark:text-slate-400">
                     Nenhum ambiente encontrado.
                   </td>
                 </tr>
               ) : (
-                filtrados.map((room) => (
+                sortedRooms.map((room) => (
                   <tr key={room.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-mono font-bold text-[#b01020] dark:text-red-400 whitespace-nowrap">
                       {room.codigo}

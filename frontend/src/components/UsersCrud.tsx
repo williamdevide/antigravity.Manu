@@ -3,6 +3,8 @@ import { Users, Plus, Pencil, Search, X, ShieldAlert } from 'lucide-react';
 import { RoleDefinition, UserProfile } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
+import { useTableSort } from '../hooks/useTableSort';
+import { SortableHeader } from './SortableHeader';
 
 interface UsersCrudProps {
   users: UserProfile[];
@@ -10,11 +12,13 @@ interface UsersCrudProps {
 }
 
 type EditableRole = 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
+type UserSortKey = 'nome' | 'cargo' | 'role' | 'email' | 'nif' | 'ativo';
 
 export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) => {
   const { currentUser, isAdmin, isGestao, isSupervisor, canManageUsers, refreshCurrentUser } = useAuth();
   const [search, setSearch] = useState('');
   const [roleFiltro, setRoleFiltro] = useState('TODOS');
+  const { sortState, toggleSort, sortItems } = useTableSort<UserSortKey>();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfile | null>(null);
@@ -71,6 +75,19 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
       return okQ && okRole;
     });
   }, [visibleUsers, search, roleFiltro]);
+
+  const sortedUsers = useMemo(
+    () =>
+      sortItems(filtrados, {
+        nome: (u) => u.nome,
+        cargo: (u) => u.cargo || '',
+        role: (u) => roleDefinitions.find((r) => r.code === u.role)?.displayName || u.role,
+        email: (u) => u.email,
+        nif: (u) => u.nif,
+        ativo: (u) => (u.ativo !== false ? 'Ativo' : 'Inativo'),
+      }),
+    [filtrados, roleDefinitions, sortItems],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -208,17 +225,17 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-[#374151] dark:text-slate-300 font-bold uppercase text-[11px] border-b border-[#d8d9e0] dark:border-slate-800">
               <tr>
-                <th className="py-3 px-4">Nome</th>
-                <th className="py-3 px-4">Cargo</th>
-                <th className="py-3 px-4">Nível de Acesso</th>
-                <th className="py-3 px-4">E-mail</th>
-                <th className="py-3 px-4">NIF</th>
-                <th className="py-3 px-4">Status</th>
+                <SortableHeader label="Nome" sortKey="nome" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Cargo" sortKey="cargo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Nível de Acesso" sortKey="role" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="E-mail" sortKey="email" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="NIF" sortKey="nif" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Status" sortKey="ativo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                 <th className="py-3 px-4 text-right">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtrados.map((u) => {
+              {sortedUsers.map((u) => {
                 const def = getRoleDef(u.role);
                 return (
                   <tr key={u.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
