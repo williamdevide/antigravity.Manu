@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { MailService } from './services/mailService.js';
 
-// Carrega .env da raiz do projeto ou local
+// Carrega variáveis de ambiente da raiz ou do diretório local
 dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 dotenv.config();
 
@@ -13,24 +13,50 @@ const port = process.env.PORT || 3001;
 const mailService = new MailService();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
-// Health check
+// Health check sem exposição de dados sensíveis/pessoais (PSI v.05)
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'online',
-    service: 'SIG-Manu Backend Notification Engine',
+    service: 'SIG-Manu v2.0 Notification Engine',
     timestamp: new Date().toISOString(),
-    allowedAdmin: process.env.ALLOWED_ADMIN_EMAIL || null,
   });
 });
 
-// Disparo de notificação quando o chamado é concluído e aprovado pelo gestor
+// Disparo de aviso para Supervisor e Gestão na abertura via QR Code
+app.post('/api/notify/ticket-opened', async (req: Request, res: Response) => {
+  try {
+    const payload = req.body;
+
+    if (!payload?.ticketId || !payload?.ambiente || !payload?.solicitante || !payload?.descricao) {
+      return res.status(400).json({
+        error: 'Payload incompleto. ticketId, ambiente, solicitante e descricao são obrigatórios.',
+      });
+    }
+
+    const resultado = await mailService.sendTicketOpenedNotification(payload);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Notificação de abertura processada.',
+      detalhes: resultado,
+    });
+  } catch (error: any) {
+    console.error('[SIG-Manu Backend] Erro ao notificar abertura:', error);
+    return res.status(500).json({
+      success: false,
+      error: error.message || 'Erro interno no servidor de envio.',
+    });
+  }
+});
+
+// Disparo de notificação quando a O.S. é aprovada pelo Supervisor
 app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => {
   try {
     const payload = req.body;
 
-    if (!payload.ticketId || !payload.avaliacao || !payload.solicitante) {
+    if (!payload?.ticketId || !payload?.avaliacao || !payload?.solicitante) {
       return res.status(400).json({
         error: 'Carga incompleta. ticketId, avaliacao e solicitante são obrigatórios.',
       });
@@ -44,7 +70,7 @@ app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => 
       detalhes: resultado,
     });
   } catch (error: any) {
-    console.error('Erro ao processar notificação de e-mail:', error);
+    console.error('[SIG-Manu Backend] Erro ao processar notificação de conclusão:', error);
     return res.status(500).json({
       success: false,
       error: error.message || 'Erro interno no servidor de envio.',
@@ -55,4 +81,3 @@ app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => 
 app.listen(port, () => {
   console.log(`[SIG-Manu Backend] Servidor rodando na porta ${port}`);
 });
-

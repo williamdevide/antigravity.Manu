@@ -1,10 +1,47 @@
 import nodemailer from 'nodemailer';
 
+export interface TicketOpenedPayload {
+  ticketId: string;
+  numeroOS: string;
+  categoria: string;
+  finalidade: string;
+  prioridade?: string;
+  equipamento?: {
+    nome?: string;
+    patrimonio?: string;
+    serie?: string;
+  };
+  ambiente: {
+    codigo?: string;
+    localNome: string;
+    bloco: string;
+    setor: string;
+  };
+  solicitante: {
+    nome: string;
+    email: string;
+    nif: string;
+  };
+  descricao: string;
+  quantidadeFotos: number;
+  destinatariosSupervisores: string[];
+  destinatariosGestao: string[];
+}
+
 export interface TicketNotificationPayload {
   ticketId: string;
+  numeroOS?: string;
+  categoria?: string;
   finalidade: string;
   tipoAtendimento: string;
+  equipamento?: {
+    nome?: string;
+    patrimonio?: string;
+    serie?: string;
+  };
+  totalHHT?: number;
   ambiente: {
+    codigo?: string;
     localNome: string;
     bloco: string;
     setor: string;
@@ -35,9 +72,32 @@ export interface TicketNotificationPayload {
   destinatariosDirecao: string[];
 }
 
+function escapeHtml(text?: string): string {
+  if (!text) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatCategoria(cat?: string): string {
+  switch (cat) {
+    case 'PREDIAL':
+      return 'Predial';
+    case 'EQUIPAMENTO':
+      return 'Equipamento';
+    case 'UNIDADE_MOVEL':
+      return 'Unidade Móvel';
+    default:
+      return cat || 'Predial';
+  }
+}
+
 export class MailService {
   private transporter: nodemailer.Transporter | null = null;
-  private isDevMode: boolean = false;
+  private isDevMode = false;
 
   constructor() {
     const host = process.env.SMTP_HOST;
@@ -55,19 +115,18 @@ export class MailService {
       console.log(`[MailService] Conectado ao servidor SMTP: ${host}:${port}`);
     } else {
       this.isDevMode = true;
-      console.log('[MailService] Modo de Desenvolvimento Ativo (Preview em Console habilitado). Configure SMTP_HOST, SMTP_USER e SMTP_PASS no .env para envio real.');
+      console.log('[MailService] Modo desenvolvimento ativo (preview em console). Configure SMTP_* no .env para envio real.');
     }
   }
 
-  private buildHtmlTemplate(payload: TicketNotificationPayload, paraDirecao: boolean): string {
-    const dataConclusao = payload.execucao.dataConclusao
-      ? new Date(payload.execucao.dataConclusao).toLocaleString('pt-BR')
-      : new Date().toLocaleString('pt-BR');
-
-    const listaTecnicos = payload.tecnicos.map((t) => t.nome).join(', ') || 'Equipe Geral';
-    const listaMateriais = payload.materiais && payload.materiais.length > 0
-      ? payload.materiais.map((m) => `<li>${m.quantidade}x ${m.descricao}</li>`).join('')
-      : '<li>Nenhum material adicional requisitado</li>';
+  private buildOpenedTemplate(payload: TicketOpenedPayload): string {
+    const osLabel = escapeHtml(payload.numeroOS || payload.ticketId);
+    const equipHtml =
+      payload.categoria === 'EQUIPAMENTO' && (payload.equipamento?.nome || payload.equipamento?.patrimonio)
+        ? `<div class="field"><strong>Equipamento:</strong> ${escapeHtml(payload.equipamento?.nome || 'N/I')}${
+            payload.equipamento?.patrimonio ? ` (Patrimônio: ${escapeHtml(payload.equipamento.patrimonio)})` : ''
+          }</div>`
+        : '';
 
     return `
     <!DOCTYPE html>
@@ -75,83 +134,208 @@ export class MailService {
     <head>
       <meta charset="UTF-8">
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f5f7; margin: 0; padding: 20px; color: #172b4d; }
-        .card { background-color: #ffffff; max-width: 650px; margin: 0 auto; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); overflow: hidden; border: 1px solid #e2e8f0; }
-        .header { background-color: #e02424; padding: 24px; color: #ffffff; text-align: center; }
-        .header h1 { margin: 0; font-size: 20px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-        .header p { margin: 6px 0 0 0; font-size: 14px; opacity: 0.9; }
-        .content { padding: 28px; }
-        .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: 700; background-color: #def7ec; color: #03543f; text-transform: uppercase; }
-        .section-title { font-size: 15px; font-weight: 700; color: #1f2937; margin: 20px 0 10px 0; border-bottom: 2px solid #f3f4f6; padding-bottom: 6px; }
-        .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 14px; }
-        .field { margin-bottom: 8px; }
-        .field strong { color: #4b5563; }
-        .alert-box { background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 12px 16px; border-radius: 4px; margin: 16px 0; font-size: 14px; }
-        .footer { background-color: #f9fafb; padding: 16px 24px; text-align: center; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; }
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #edeef2; margin: 0; padding: 20px; color: #0f172a; }
+        .card { background-color: #ffffff; max-width: 640px; margin: 0 auto; border-radius: 10px; overflow: hidden; border: 1px solid #d8d9e0; }
+        .header { background-color: #b01020; padding: 22px 24px; color: #ffffff; }
+        .header h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+        .header p { margin: 4px 0 0 0; font-size: 13px; opacity: 0.92; }
+        .content { padding: 24px; font-size: 14px; line-height: 1.5; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background-color: #fef3c7; color: #92400e; text-transform: uppercase; }
+        .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+        .field { font-size: 13px; }
+        .box { background-color: #f8fafc; border-left: 4px solid #b01020; padding: 12px 14px; border-radius: 4px; margin: 14px 0; }
+        .footer { background-color: #f8fafc; padding: 14px 24px; text-align: center; font-size: 11px; color: #475569; border-top: 1px solid #e2e8f0; }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="header">
+          <h1>SENAI Ourinhos — Nova Ordem de Serviço</h1>
+          <p>Abertura registrada via QR Code • Norma FR.7.94-36</p>
+        </div>
+        <div class="content">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <strong style="font-size:17px;">${osLabel}</strong>
+            <span class="badge">Aguardando Triagem</span>
+          </div>
+          <p>Uma nova solicitação de manutenção foi aberta e aguarda classificação de urgência e designação pelo <strong>Supervisor de Manutenção</strong>.</p>
+          <div class="field-grid">
+            <div class="field"><strong>Categoria:</strong> ${escapeHtml(formatCategoria(payload.categoria))}</div>
+            <div class="field"><strong>Finalidade:</strong> ${escapeHtml(payload.finalidade)}</div>
+            <div class="field"><strong>Ambiente:</strong> ${escapeHtml(payload.ambiente.localNome)}</div>
+            <div class="field"><strong>Bloco / Setor:</strong> ${escapeHtml(payload.ambiente.bloco)} — ${escapeHtml(payload.ambiente.setor)}</div>
+            ${equipHtml}
+            <div class="field"><strong>Fotos anexadas:</strong> ${Number(payload.quantidadeFotos || 0)}</div>
+          </div>
+          <div class="box">
+            <strong>Descrição do problema:</strong><br/>
+            ${escapeHtml(payload.descricao)}
+            <div style="margin-top:8px; font-size:12px; color:#475569;">
+              Solicitante: ${escapeHtml(payload.solicitante.nome)} (NIF: ${escapeHtml(payload.solicitante.nif)})
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          SIG-Manu v2.0 • Escola SENAI de Ourinhos (7.94) — Notificação automática interna
+        </div>
+      </div>
+    </body>
+    </html>
+    `;
+  }
+
+  private buildCompletionTemplate(payload: TicketNotificationPayload, paraDirecao: boolean): string {
+    const osLabel = escapeHtml(payload.numeroOS || payload.ticketId);
+    const dataConclusao = payload.execucao.dataConclusao
+      ? new Date(payload.execucao.dataConclusao).toLocaleString('pt-BR')
+      : new Date().toLocaleString('pt-BR');
+
+    const listaTecnicos =
+      payload.tecnicos.map((t) => escapeHtml(t.nome)).join(', ') || 'Equipe de Manutenção';
+    const listaMateriais =
+      payload.materiais && payload.materiais.length > 0
+        ? payload.materiais
+            .map((m) => `<li>${Number(m.quantidade)}x ${escapeHtml(m.descricao)}</li>`)
+            .join('')
+        : '<li>Nenhum material adicional requisitado</li>';
+
+    const equipHtml =
+      payload.categoria === 'EQUIPAMENTO' && (payload.equipamento?.nome || payload.equipamento?.patrimonio)
+        ? `<div class="field"><strong>Equipamento:</strong> ${escapeHtml(payload.equipamento?.nome || 'N/I')}${
+            payload.equipamento?.patrimonio ? ` (Patrimônio: ${escapeHtml(payload.equipamento.patrimonio)})` : ''
+          }</div>`
+        : '';
+
+    const hhtHtml =
+      typeof payload.totalHHT === 'number'
+        ? `<div class="field"><strong>Total HHT:</strong> ${payload.totalHHT.toFixed(2)} h</div>`
+        : '';
+
+    return `
+    <!DOCTYPE html>
+    <html lang="pt-BR">
+    <head>
+      <meta charset="UTF-8">
+      <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #edeef2; margin: 0; padding: 20px; color: #0f172a; }
+        .card { background-color: #ffffff; max-width: 650px; margin: 0 auto; border-radius: 10px; overflow: hidden; border: 1px solid #d8d9e0; }
+        .header { background-color: #b01020; padding: 22px 24px; color: #ffffff; text-align: center; }
+        .header h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.3px; }
+        .header p { margin: 4px 0 0 0; font-size: 13px; opacity: 0.92; }
+        .content { padding: 26px; font-size: 14px; line-height: 1.5; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background-color: #d1fae5; color: #065f46; text-transform: uppercase; }
+        .section-title { font-size: 14px; font-weight: 700; color: #0f172a; margin: 18px 0 8px 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; }
+        .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
+        .alert-box { background-color: #f8fafc; border-left: 4px solid #004B8D; padding: 12px 14px; border-radius: 4px; margin: 12px 0; font-size: 13px; }
+        .footer { background-color: #f8fafc; padding: 14px 24px; text-align: center; font-size: 11px; color: #475569; border-top: 1px solid #e2e8f0; }
       </style>
     </head>
     <body>
       <div class="card">
         <div class="header">
           <h1>SENAI Ourinhos — Gestão de Manutenção</h1>
-          <p>Notificação Oficial de Conclusão de Ordem de Serviço</p>
+          <p>Notificação Oficial de Conclusão e Aprovação de O.S.</p>
         </div>
         <div class="content">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-            <span style="font-size: 18px; font-weight: 700; color: #111827;">O.S. #${payload.ticketId}</span>
-            <span class="badge">${payload.avaliacao.status}</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <strong style="font-size:18px;">O.S. ${osLabel}</strong>
+            <span class="badge">${escapeHtml(payload.avaliacao.status)}</span>
           </div>
 
-          <p style="font-size: 14px; line-height: 1.5;">
-            ${paraDirecao
-              ? 'Prezada <strong>Diretoria e Coordenação</strong>, informamos que a seguinte solicitação de manutenção predial foi concluída e homologada pelo encarregado do setor.'
-              : `Prezado(a) <strong>${payload.solicitante.nome}</strong>, sua solicitação de manutenção foi devidamente concluída e aprovada.`
+          <p>
+            ${
+              paraDirecao
+                ? 'Prezada <strong>Gestão e Direção</strong>, informamos que a ordem de serviço abaixo foi executada e aprovada pelo Supervisor de Manutenção.'
+                : `Prezado(a) <strong>${escapeHtml(payload.solicitante.nome)}</strong>, sua solicitação de manutenção foi concluída e aprovada.`
             }
           </p>
 
-          <div class="section-title">📍 Localização e Classificação</div>
+          <div class="section-title">Localização e Classificação</div>
           <div class="field-grid">
-            <div class="field"><strong>Ambiente:</strong> ${payload.ambiente.localNome}</div>
-            <div class="field"><strong>Bloco / Setor:</strong> ${payload.ambiente.bloco} - ${payload.ambiente.setor}</div>
-            <div class="field"><strong>Finalidade:</strong> ${payload.finalidade}</div>
-            <div class="field"><strong>Tipo de Atendimento:</strong> ${payload.tipoAtendimento}</div>
+            <div class="field"><strong>Ambiente:</strong> ${escapeHtml(payload.ambiente.localNome)}</div>
+            <div class="field"><strong>Bloco / Setor:</strong> ${escapeHtml(payload.ambiente.bloco)} — ${escapeHtml(payload.ambiente.setor)}</div>
+            <div class="field"><strong>Categoria:</strong> ${escapeHtml(formatCategoria(payload.categoria))}</div>
+            <div class="field"><strong>Finalidade:</strong> ${escapeHtml(payload.finalidade)}</div>
+            <div class="field"><strong>Atendimento:</strong> ${escapeHtml(payload.tipoAtendimento)}</div>
+            ${equipHtml}
           </div>
 
-          <div class="section-title">📝 Descrição Original do Solicitante</div>
+          <div class="section-title">Descrição Original</div>
           <div class="alert-box">
-            "${payload.descricao}"
-            <div style="margin-top: 6px; font-size: 12px; color: #64748b;">
-              Solicitado por: ${payload.solicitante.nome} (NIF: ${payload.solicitante.nif})
+            ${escapeHtml(payload.descricao)}
+            <div style="margin-top:6px; font-size:12px; color:#475569;">
+              Solicitado por: ${escapeHtml(payload.solicitante.nome)} (NIF: ${escapeHtml(payload.solicitante.nif)})
             </div>
           </div>
 
-          <div class="section-title">🔧 Execução Técnica</div>
+          <div class="section-title">Execução Técnica</div>
           <div class="field-grid">
-            <div class="field"><strong>Técnicos Designados:</strong> ${listaTecnicos}</div>
-            <div class="field"><strong>Concluído em:</strong> ${dataConclusao}</div>
+            <div class="field"><strong>Auxiliares:</strong> ${listaTecnicos}</div>
+            <div class="field"><strong>Concluído em:</strong> ${escapeHtml(dataConclusao)}</div>
+            ${hhtHtml}
           </div>
-          <div class="alert-box" style="border-left-color: #10b981;">
+          <div class="alert-box" style="border-left-color:#059669;">
             <strong>Relato da Manutenção:</strong><br/>
-            ${payload.execucao.relatoTecnico || 'Serviço executado conforme padrão normativo.'}
+            ${escapeHtml(payload.execucao.relatoTecnico || 'Serviço executado conforme padrão normativo.')}
           </div>
 
-          <div class="section-title">📦 Materiais Utilizados</div>
-          <ul style="font-size: 13px; color: #374151; padding-left: 20px;">
+          <div class="section-title">Materiais Utilizados</div>
+          <ul style="font-size:13px; color:#334155; padding-left:20px;">
             ${listaMateriais}
           </ul>
 
-          <div class="section-title">✅ Parecer da Liderança / Validação</div>
-          <div class="field"><strong>Homologado por:</strong> ${payload.avaliacao.validadoPor.nome} (NIF: ${payload.avaliacao.validadoPor.nif})</div>
-          <div class="field"><strong>Observações:</strong> ${payload.avaliacao.observacoes || 'Sem ressalvas.'}</div>
+          <div class="section-title">Aprovação da Supervisão</div>
+          <div class="field"><strong>Aprovado por:</strong> ${escapeHtml(payload.avaliacao.validadoPor.nome)} (NIF: ${escapeHtml(payload.avaliacao.validadoPor.nif)})</div>
+          <div class="field"><strong>Observações:</strong> ${escapeHtml(payload.avaliacao.observacoes || 'Sem ressalvas.')}</div>
         </div>
         <div class="footer">
-          Sistema SIG-Manu • Escola SENAI Ourinhos (Norma FR.7.94-36)<br/>
-          Desenvolvido com o ecossistema Google Antigravity
+          SIG-Manu v2.0 • Escola SENAI de Ourinhos (Norma FR.7.94-36)
         </div>
       </div>
     </body>
     </html>
     `;
+  }
+
+  async sendTicketOpenedNotification(payload: TicketOpenedPayload) {
+    const destinatarios = Array.from(
+      new Set([...(payload.destinatariosSupervisores || []), ...(payload.destinatariosGestao || [])])
+    ).filter((e) => e && e.includes('@'));
+
+    const results = {
+      enviado: false,
+      totalDestinatarios: destinatarios.length,
+      erros: [] as string[],
+      previewLogs: [] as string[],
+    };
+
+    if (destinatarios.length === 0) {
+      results.previewLogs.push('Nenhum destinatário configurado para aviso de abertura.');
+      return results;
+    }
+
+    if (this.isDevMode || !this.transporter) {
+      console.log(`[SIMULAÇÃO E-MAIL ABERTURA] ${payload.numeroOS || payload.ticketId}`);
+      console.log(` -> Categoria: ${formatCategoria(payload.categoria)} | Ambiente: ${payload.ambiente.localNome}`);
+      console.log(` -> Destinatários (${destinatarios.length}): ${destinatarios.join(', ')}`);
+      results.enviado = true;
+      results.previewLogs.push(`Simulação: abertura registrada para ${destinatarios.length} destinatário(s).`);
+      return results;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: process.env.EMAIL_FROM || '"SIG-Manu SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
+        to: destinatarios.join(', '),
+        subject: `[Nova O.S.] ${payload.numeroOS || payload.ticketId} — ${payload.ambiente.localNome} (${formatCategoria(payload.categoria)})`,
+        html: this.buildOpenedTemplate(payload),
+      });
+      results.enviado = true;
+    } catch (err: any) {
+      results.erros.push(`Falha ao notificar abertura: ${err.message}`);
+    }
+
+    return results;
   }
 
   async sendCompletionNotification(payload: TicketNotificationPayload) {
@@ -162,28 +346,30 @@ export class MailService {
       previewLogs: [] as string[],
     };
 
-    const listaDirecao = payload.destinatariosDirecao.filter((e) => e && e.includes('@'));
+    const listaDirecao = Array.from(new Set(payload.destinatariosDirecao || [])).filter(
+      (e) => e && e.includes('@')
+    );
 
-    // Se estiver em modo dev (sem SMTP configurado), simula o envio com sucesso e registra logs
     if (this.isDevMode || !this.transporter) {
-      console.log(`[SIMULAÇÃO E-MAIL] O.S. #${payload.ticketId} homologada com sucesso!`);
-      console.log(` -> Para Solicitante: ${payload.solicitante.email} (${payload.solicitante.nome})`);
-      console.log(` -> Para Direção (${listaDirecao.length} destinatários): ${listaDirecao.join(', ')}`);
-      
-      results.solicitanteEnviado = true;
+      console.log(`[SIMULAÇÃO E-MAIL CONCLUSÃO] ${payload.numeroOS || payload.ticketId}`);
+      console.log(` -> Solicitante: ${payload.solicitante.email} | HHT: ${payload.totalHHT ?? 0}h`);
+      console.log(` -> Gestão (${listaDirecao.length}): ${listaDirecao.join(', ')}`);
+
+      results.solicitanteEnviado = Boolean(payload.solicitante.email);
       results.direcaoEnviada = listaDirecao.length > 0;
-      results.previewLogs.push(`Simulação: e-mail registrado para ${payload.solicitante.email} e ${listaDirecao.length} membros da direção.`);
+      results.previewLogs.push(
+        `Simulação: conclusão registrada para ${payload.solicitante.email} e ${listaDirecao.length} destinatário(s) da gestão.`
+      );
       return results;
     }
 
-    // 1. Notificar o Solicitante via SMTP
     if (payload.solicitante.email) {
       try {
         await this.transporter.sendMail({
-          from: process.env.EMAIL_FROM || '"SENAI Manutenção" <manutencao.ourinhos@sp.senai.br>',
+          from: process.env.EMAIL_FROM || '"SIG-Manu SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
           to: payload.solicitante.email,
-          subject: `[SIG-Manu] Sua Solicitação #${payload.ticketId} foi Concluída e Aprovada`,
-          html: this.buildHtmlTemplate(payload, false),
+          subject: `[SIG-Manu] Sua O.S. ${payload.numeroOS || payload.ticketId} foi Concluída e Aprovada`,
+          html: this.buildCompletionTemplate(payload, false),
         });
         results.solicitanteEnviado = true;
       } catch (err: any) {
@@ -191,18 +377,17 @@ export class MailService {
       }
     }
 
-    // 2. Notificar a Direção via SMTP
     if (listaDirecao.length > 0) {
       try {
         await this.transporter.sendMail({
           from: process.env.EMAIL_FROM || '"SIG-Manu Notificações" <manutencao.ourinhos@sp.senai.br>',
           to: listaDirecao.join(', '),
-          subject: `[Relatório de Conclusão] O.S. #${payload.ticketId} - ${payload.ambiente.localNome}`,
-          html: this.buildHtmlTemplate(payload, true),
+          subject: `[O.S. Aprovada] ${payload.numeroOS || payload.ticketId} — ${payload.ambiente.localNome}`,
+          html: this.buildCompletionTemplate(payload, true),
         });
         results.direcaoEnviada = true;
       } catch (err: any) {
-        results.erros.push(`Falha no envio à direção: ${err.message}`);
+        results.erros.push(`Falha no envio à gestão: ${err.message}`);
       }
     }
 

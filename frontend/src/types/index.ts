@@ -1,21 +1,28 @@
-export type UserRole = 'solicitante' | 'tecnico' | 'gestor';
+export type UserRole = 'supervisor' | 'auxiliar' | 'gestao' | 'solicitante';
 
-export type TicketStatus = 
-  | 'novo' 
-  | 'planejado' 
-  | 'em_execucao' 
-  | 'aguardando_material' 
-  | 'concluido' 
-  | 'finalizado' 
+export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL';
+
+export type TicketStatus =
+  | 'novo'
+  | 'planejado'
+  | 'em_execucao'
+  | 'aguardando_material'
+  | 'aguardando_aprovacao'
+  | 'finalizado'
   | 'reprovado';
 
 export type TipoAtendimento = 'INTERNO' | 'EXTERNO';
 
 export type FinalidadeServico = 'PREDITIVA' | 'PREVENTIVA' | 'CORRETIVA' | 'MELHORIA';
 
-export type Prioridade = 'BAIXA' | 'MEDIA' | 'ALTA' | 'URGENTE';
+export type Prioridade = 'BAIXA' | 'MEDIA' | 'ALTA' | 'URGENTE' | 'EMERGENCIA';
 
-export type StatusMaterial = 'SOLICITADO' | 'EM_COTACAO' | 'COMPRADO' | 'DISPONIVEL_ESTOQUE';
+export type StatusMaterial =
+  | 'SOLICITADO'
+  | 'EM_COTACAO'
+  | 'COMPRADO'
+  | 'DISPONIVEL_ESTOQUE'
+  | 'UTILIZADO';
 
 export interface UserProfile {
   uid: string;
@@ -24,19 +31,33 @@ export interface UserProfile {
   nif: string;
   role: UserRole;
   setor?: string;
+  especialidade?: string;
   avatarUrl?: string;
+  ativo?: boolean;
 }
 
 export interface RoomEnvironment {
   id: string;
   codigo: string;
+  slug?: string;
   nome: string;
   bloco: string;
   setor: string;
   tipo: string;
+  isUnidadeMovel?: boolean;
+  placaOuId?: string;
   qrCodeUrl?: string;
   ativo: boolean;
   criadoEm?: string;
+}
+
+export interface UrgencyTag {
+  id: string;
+  nome: string;
+  slug: string;
+  corHex: string;
+  nivel: number;
+  slaHoras?: number | null;
 }
 
 export interface MaterialItem {
@@ -47,73 +68,116 @@ export interface MaterialItem {
   observacao?: string;
 }
 
-export interface TicketMessage {
+export interface WorkLog {
   id: string;
   ticketId: string;
-  autor: {
-    uid: string;
-    nome: string;
-    role: UserRole;
-  };
-  conteudo: string;
-  anexos?: string[];
+  auxiliarUid?: string;
+  auxiliarNome: string;
+  dataExecucao: string; // YYYY-MM-DD
+  horaInicio: string; // HH:mm
+  horaTermino: string; // HH:mm
+  horasTrabalhadas: number;
+  observacao?: string;
+  criadoEm?: string;
+}
+
+export interface TicketPhoto {
+  id: string;
+  etapa: 'ABERTURA' | 'EXECUCAO' | 'CONCLUSAO';
+  url: string;
+  criadoEm: string;
+}
+
+export interface InAppNotification {
+  id: string;
+  ticketId?: string;
+  targetRole: UserRole | 'todos';
+  titulo: string;
+  mensagem: string;
+  tipo: 'ABERTURA' | 'DESIGNACAO' | 'EXECUCAO' | 'APROVACAO' | 'PENDENCIA' | 'INFO';
+  lida: boolean;
+  criadoEm: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  ticketId?: string;
+  actorNome: string;
+  actorRole: string;
+  acao: string;
+  detalhes?: Record<string, unknown>;
   criadoEm: string;
 }
 
 export interface Ticket {
   id: string;
   numeroOS: string;
+  categoria: OsCategory;
+  equipamento?: {
+    nome?: string;
+    patrimonio?: string;
+    serie?: string;
+  };
   tipoAtendimento: TipoAtendimento;
   finalidade: FinalidadeServico;
   prioridade: Prioridade;
   status: TicketStatus;
-  
-  // Solicitante
+  etiquetas: string[];
+  necessidadeAvaliada?: string;
+
+  // Solicitante (abertura pública via QR Code)
   solicitante: {
-    uid: string;
+    uid?: string;
     nome: string;
     nif: string;
     email: string;
   };
-  
-  // Localização
+
+  // Localização (Ambiente ou Unidade Móvel)
   ambiente: {
     localId: string;
+    codigo?: string;
     localNome: string;
     bloco: string;
     setor: string;
+    isUnidadeMovel?: boolean;
   };
-  
-  // Detalhes do Pedido
+
+  // Descrição e evidências de abertura
   descricao: string;
-  fotosAvaria?: string[];
-  
-  // Gestão / Planejamento
+  fotosAvaria: string[];
+
+  // Triagem / Planejamento do Supervisor
   planejamento?: {
     dataPlanejada?: string;
     tempoEstimadoHoras?: number;
     atribuidoPor?: string;
+    triadoEm?: string;
   };
-  
-  // Técnicos alocados (suporte a múltiplos)
-  tecnicosDesignados?: Array<{
+
+  // Auxiliares de manutenção designados
+  tecnicosDesignados: Array<{
     uid: string;
     nome: string;
     nif?: string;
   }>;
-  
-  // Materiais necessários
-  materiais?: MaterialItem[];
-  
-  // Execução
+
+  // Materiais e insumos
+  materiais: MaterialItem[];
+
+  // Apontamentos manuais de HHT (Data, Hora Início, Hora Término)
+  workLogs: WorkLog[];
+  totalHHT: number;
+
+  // Execução técnica
   execucao?: {
     dataInicio?: string;
     dataConclusao?: string;
     relatoTecnico?: string;
     fotosConclusao?: string[];
   };
-  
-  // Avaliação e Validação do Gestor
+
+  // Avaliação e Aprovação final do Supervisor
   avaliacao?: {
     status: 'APROVADO' | 'PENDENCIAS' | 'REPROVADO';
     observacoes?: string;
@@ -125,21 +189,23 @@ export interface Ticket {
       validadoEm: string;
     };
   };
-  
-  // Notificações
+
+  // Controle de notificações por e-mail
   notificacao?: {
+    emailAberturaEnviado?: boolean;
     emailEnviadoSolicitante: boolean;
     emailEnviadoDirecao: boolean;
     enviadoEm?: string;
   };
-  
+
   criadoEm: string;
   atualizadoEm: string;
 }
 
 export interface NotificationSettings {
-  emailsDirecao: string[];
+  emailsGestao: string[];
+  emailsSupervisores: string[];
+  enviarNaAbertura: boolean;
   enviarAoFinalizar: boolean;
-  notificarTecnicosNaAtribuicao: boolean;
+  notificarAuxiliaresNaDesignacao: boolean;
 }
-

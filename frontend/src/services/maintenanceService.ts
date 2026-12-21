@@ -1,0 +1,1493 @@
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+import {
+  Ticket,
+  RoomEnvironment,
+  UrgencyTag,
+  NotificationSettings,
+  MaterialItem,
+  TicketStatus,
+  UserProfile,
+  OsCategory,
+  TipoAtendimento,
+  FinalidadeServico,
+  Prioridade,
+  WorkLog,
+  InAppNotification,
+} from '../types';
+
+// =============================================================================
+// DADOS INICIAIS (SEM DADOS PESSOAIS REAIS — CONFORMIDADE LGPD / PSI v.05)
+// =============================================================================
+
+export const DEFAULT_URGENCY_TAGS: UrgencyTag[] = [
+  { id: 'tag-risco', nome: 'Risco de Segurança', slug: 'risco-seguranca', corHex: '#b01020', nivel: 5, slaHoras: 2 },
+  { id: 'tag-parada', nome: 'Parada de Aula', slug: 'parada-aula', corHex: '#dc2626', nivel: 4, slaHoras: 4 },
+  { id: 'tag-equip', nome: 'Equipamento Crítico', slug: 'equipamento-critico', corHex: '#ea580c', nivel: 4, slaHoras: 8 },
+  { id: 'tag-eletrica', nome: 'Elétrica', slug: 'eletrica', corHex: '#d97706', nivel: 3, slaHoras: 24 },
+  { id: 'tag-hidraulica', nome: 'Hidráulica', slug: 'hidraulica', corHex: '#0284c7', nivel: 3, slaHoras: 24 },
+  { id: 'tag-clima', nome: 'Climatização', slug: 'climatizacao', corHex: '#0891b2', nivel: 2, slaHoras: 48 },
+  { id: 'tag-predial', nome: 'Predial / Estrutural', slug: 'predial-estrutural', corHex: '#475569', nivel: 2, slaHoras: 72 },
+  { id: 'tag-compra', nome: 'Aguardando Compra', slug: 'aguardando-compra', corHex: '#7c3aed', nivel: 2, slaHoras: null },
+  { id: 'tag-prev', nome: 'Preventiva Programada', slug: 'preventiva-programada', corHex: '#059669', nivel: 1, slaHoras: 168 },
+];
+
+export const INITIAL_ROOMS: RoomEnvironment[] = [
+  {
+    id: 'sala-01-cnc',
+    codigo: 'SL-01',
+    slug: 'sala-01-cnc',
+    nome: 'Laboratório de Usinagem CNC',
+    bloco: 'Bloco A - Superior',
+    setor: 'Mecânica de Precisão',
+    tipo: 'Laboratório',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'oficina-mecanica',
+    codigo: 'OF-MEC',
+    slug: 'oficina-mecanica',
+    nome: 'Oficina de Ajustagem Mecânica e Solda',
+    bloco: 'Bloco A - Térreo',
+    setor: 'Metalmecânica',
+    tipo: 'Oficina',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'lab-eletrica',
+    codigo: 'LB-ELET',
+    slug: 'lab-eletrica',
+    nome: 'Laboratório de Eletroeletrônica e CLP',
+    bloco: 'Bloco B - Térreo',
+    setor: 'Eletroeletrônica',
+    tipo: 'Laboratório',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'lab-informatica-1',
+    codigo: 'LB-INFO-01',
+    slug: 'lab-informatica-1',
+    nome: 'Laboratório de Informática 01 (CAD/CAM)',
+    bloco: 'Bloco B - 1º Andar',
+    setor: 'Tecnologia da Informação',
+    tipo: 'Laboratório',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'sala-professores',
+    codigo: 'SL-PROF',
+    slug: 'sala-professores',
+    nome: 'Sala dos Docentes e Coordenação',
+    bloco: 'Bloco Administrativo',
+    setor: 'Coordenação Pedagógica',
+    tipo: 'Administrativo',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'auditorio-central',
+    codigo: 'AUD-01',
+    slug: 'auditorio-central',
+    nome: 'Auditório SENAI Ourinhos',
+    bloco: 'Bloco Central',
+    setor: 'Eventos & Comunidade',
+    tipo: 'Auditório',
+    isUnidadeMovel: false,
+    ativo: true,
+  },
+  {
+    id: 'unidade-movel-01',
+    codigo: 'UM-01',
+    slug: 'unidade-movel-01',
+    nome: 'Unidade Móvel de Soldagem e Mecânica',
+    bloco: 'Externo / Itinerante',
+    setor: 'Unidades Móveis',
+    tipo: 'Unidade Móvel',
+    isUnidadeMovel: true,
+    placaOuId: 'UM-SENAI-01',
+    ativo: true,
+  },
+];
+
+export const DEFAULT_TEAM_PROFILES: UserProfile[] = [
+  {
+    uid: 'aux_01',
+    nome: 'Auxiliar Manutenção A',
+    email: 'auxiliar.a@sp.senai.br',
+    nif: '90011',
+    role: 'auxiliar',
+    setor: 'Manutenção Predial',
+    especialidade: 'Elétrica & Climatização',
+    ativo: true,
+  },
+  {
+    uid: 'aux_02',
+    nome: 'Auxiliar Manutenção B',
+    email: 'auxiliar.b@sp.senai.br',
+    nif: '90012',
+    role: 'auxiliar',
+    setor: 'Manutenção Industrial',
+    especialidade: 'Mecânica & Solda',
+    ativo: true,
+  },
+  {
+    uid: 'aux_03',
+    nome: 'Auxiliar Manutenção C',
+    email: 'auxiliar.c@sp.senai.br',
+    nif: '90013',
+    role: 'auxiliar',
+    setor: 'Manutenção Predial',
+    especialidade: 'Hidráulica & Civil',
+    ativo: true,
+  },
+];
+
+export const INITIAL_SETTINGS: NotificationSettings = {
+  emailsGestao: ['direcao.ourinhos@sp.senai.br', 'coordenacao.ourinhos@sp.senai.br'],
+  emailsSupervisores: ['manutencao.ourinhos@sp.senai.br'],
+  enviarNaAbertura: true,
+  enviarAoFinalizar: true,
+  notificarAuxiliaresNaDesignacao: true,
+};
+
+function calcHours(horaInicio: string, horaTermino: string): number {
+  const [h1, m1] = horaInicio.split(':').map(Number);
+  const [h2, m2] = horaTermino.split(':').map(Number);
+  if ([h1, m1, h2, m2].some((v) => Number.isNaN(v))) return 0;
+  const diffMin = h2 * 60 + m2 - (h1 * 60 + m1);
+  if (diffMin <= 0) return 0;
+  return Math.round((diffMin / 60) * 100) / 100;
+}
+
+function sumHHT(logs: WorkLog[]): number {
+  return Math.round(logs.reduce((acc, item) => acc + (Number(item.horasTrabalhadas) || 0), 0) * 100) / 100;
+}
+
+const now = Date.now();
+const isoDaysAgo = (days: number, hours = 0) =>
+  new Date(now - days * 86400000 - hours * 3600000).toISOString();
+const dateDaysAgo = (days: number) => isoDaysAgo(days).split('T')[0];
+
+export const INITIAL_TICKETS: Ticket[] = [
+  {
+    id: 'os-demo-0001',
+    numeroOS: 'FR.7.94-36/2026-0001',
+    categoria: 'EQUIPAMENTO',
+    equipamento: {
+      nome: 'Torno CNC Romi GL240',
+      patrimonio: 'PAT-40821',
+    },
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'CORRETIVA',
+    prioridade: 'ALTA',
+    status: 'novo',
+    etiquetas: ['Equipamento Crítico', 'Parada de Aula'],
+    solicitante: {
+      nome: 'Docente Demo (Usinagem)',
+      nif: '48001',
+      email: 'docente.exemplo@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'sala-01-cnc',
+      codigo: 'SL-01',
+      localNome: 'Laboratório de Usinagem CNC',
+      bloco: 'Bloco A - Superior',
+      setor: 'Mecânica de Precisão',
+    },
+    descricao: 'Ar-condicionado sobre o Torno CNC 02 gotejando condensado próximo ao painel elétrico.',
+    fotosAvaria: [],
+    tecnicosDesignados: [],
+    materiais: [],
+    workLogs: [],
+    totalHHT: 0,
+    criadoEm: isoDaysAgo(0, 4),
+    atualizadoEm: isoDaysAgo(0, 4),
+  },
+  {
+    id: 'os-demo-0002',
+    numeroOS: 'FR.7.94-36/2026-0002',
+    categoria: 'PREDIAL',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'PREVENTIVA',
+    prioridade: 'MEDIA',
+    status: 'planejado',
+    etiquetas: ['Elétrica', 'Preventiva Programada'],
+    necessidadeAvaliada: 'Inspeção termográfica e reaperto preventivo nas bancadas.',
+    solicitante: {
+      nome: 'Docente Demo (Eletroeletrônica)',
+      nif: '39002',
+      email: 'docente.eletro@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'lab-eletrica',
+      codigo: 'LB-ELET',
+      localNome: 'Laboratório de Eletroeletrônica e CLP',
+      bloco: 'Bloco B - Térreo',
+      setor: 'Eletroeletrônica',
+    },
+    descricao: 'Reaperto de disjuntores e verificação de aterramento nas bancadas de comando elétrico.',
+    fotosAvaria: [],
+    planejamento: {
+      dataPlanejada: dateDaysAgo(-1),
+      tempoEstimadoHoras: 3,
+      atribuidoPor: 'Supervisor de Manutenção',
+      triadoEm: isoDaysAgo(0, 6),
+    },
+    tecnicosDesignados: [{ uid: 'aux_01', nome: 'Auxiliar Manutenção A', nif: '90011' }],
+    materiais: [],
+    workLogs: [],
+    totalHHT: 0,
+    criadoEm: isoDaysAgo(1, 5),
+    atualizadoEm: isoDaysAgo(0, 6),
+  },
+  {
+    id: 'os-demo-0003',
+    numeroOS: 'FR.7.94-36/2026-0003',
+    categoria: 'UNIDADE_MOVEL',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'CORRETIVA',
+    prioridade: 'URGENTE',
+    status: 'em_execucao',
+    etiquetas: ['Risco de Segurança', 'Elétrica'],
+    necessidadeAvaliada: 'Substituição imediata da tomada trifásica 380V e luminárias da cabine.',
+    solicitante: {
+      nome: 'Instrutor Demo (Unidades Móveis)',
+      nif: '41003',
+      email: 'instrutor.um@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'unidade-movel-01',
+      codigo: 'UM-01',
+      localNome: 'Unidade Móvel de Soldagem e Mecânica',
+      bloco: 'Externo / Itinerante',
+      setor: 'Unidades Móveis',
+      isUnidadeMovel: true,
+    },
+    descricao: 'Tomada industrial trifásica 380V com folga e 2 luminárias LED queimadas na área interna.',
+    fotosAvaria: [],
+    planejamento: {
+      dataPlanejada: dateDaysAgo(0),
+      tempoEstimadoHoras: 4,
+      atribuidoPor: 'Supervisor de Manutenção',
+      triadoEm: isoDaysAgo(1, 2),
+    },
+    tecnicosDesignados: [
+      { uid: 'aux_01', nome: 'Auxiliar Manutenção A', nif: '90011' },
+      { uid: 'aux_02', nome: 'Auxiliar Manutenção B', nif: '90012' },
+    ],
+    materiais: [
+      { id: 'mat_01', descricao: 'Plugue Industrial 3P+T 32A 380V', quantidade: 1, statusCompra: 'COMPRADO' },
+      { id: 'mat_02', descricao: 'Luminária LED Tubular 18W', quantidade: 2, statusCompra: 'DISPONIVEL_ESTOQUE' },
+    ],
+    workLogs: [
+      {
+        id: 'wl_demo_1',
+        ticketId: 'os-demo-0003',
+        auxiliarUid: 'aux_01',
+        auxiliarNome: 'Auxiliar Manutenção A',
+        dataExecucao: dateDaysAgo(0),
+        horaInicio: '08:00',
+        horaTermino: '10:30',
+        horasTrabalhadas: 2.5,
+        observacao: 'Inspeção do quadro e troca da tomada trifásica.',
+      },
+      {
+        id: 'wl_demo_2',
+        ticketId: 'os-demo-0003',
+        auxiliarUid: 'aux_02',
+        auxiliarNome: 'Auxiliar Manutenção B',
+        dataExecucao: dateDaysAgo(0),
+        horaInicio: '08:30',
+        horaTermino: '10:00',
+        horasTrabalhadas: 1.5,
+        observacao: 'Apoio na desmontagem e fixação das luminárias.',
+      },
+    ],
+    totalHHT: 4.0,
+    execucao: {
+      dataInicio: isoDaysAgo(0, 3),
+      relatoTecnico: 'Tomada substituída e em teste de carga.',
+    },
+    criadoEm: isoDaysAgo(2, 4),
+    atualizadoEm: isoDaysAgo(0, 1),
+  },
+  {
+    id: 'os-demo-0004',
+    numeroOS: 'FR.7.94-36/2026-0004',
+    categoria: 'PREDIAL',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'CORRETIVA',
+    prioridade: 'MEDIA',
+    status: 'aguardando_aprovacao',
+    etiquetas: ['Hidráulica'],
+    necessidadeAvaliada: 'Reparo de vazamento na válvula de descarga.',
+    solicitante: {
+      nome: 'Coordenação Pedagógica Demo',
+      nif: '35004',
+      email: 'coordenacao.exemplo@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'sala-professores',
+      codigo: 'SL-PROF',
+      localNome: 'Sala dos Docentes e Coordenação',
+      bloco: 'Bloco Administrativo',
+      setor: 'Coordenação Pedagógica',
+    },
+    descricao: 'Vazamento contínuo na torneira da copa dos docentes.',
+    fotosAvaria: [],
+    tecnicosDesignados: [{ uid: 'aux_03', nome: 'Auxiliar Manutenção C', nif: '90013' }],
+    materiais: [{ id: 'mat_03', descricao: 'Reparo MVS para torneira 1/4 volta', quantidade: 1, statusCompra: 'UTILIZADO' }],
+    workLogs: [
+      {
+        id: 'wl_demo_3',
+        ticketId: 'os-demo-0004',
+        auxiliarUid: 'aux_03',
+        auxiliarNome: 'Auxiliar Manutenção C',
+        dataExecucao: dateDaysAgo(0),
+        horaInicio: '13:00',
+        horaTermino: '14:15',
+        horasTrabalhadas: 1.25,
+        observacao: 'Substituição do reparo e teste de estanqueidade.',
+      },
+    ],
+    totalHHT: 1.25,
+    execucao: {
+      dataInicio: isoDaysAgo(0, 5),
+      dataConclusao: isoDaysAgo(0, 2),
+      relatoTecnico: 'Reparo trocado, vazamento eliminado e bancada higienizada.',
+      fotosConclusao: [],
+    },
+    criadoEm: isoDaysAgo(3, 2),
+    atualizadoEm: isoDaysAgo(0, 2),
+  },
+  {
+    id: 'os-demo-0005',
+    numeroOS: 'FR.7.94-36/2026-0005',
+    categoria: 'EQUIPAMENTO',
+    equipamento: {
+      nome: 'Ar-Condicionado Split 24.000 BTUs',
+      patrimonio: 'PAT-31904',
+    },
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'PREVENTIVA',
+    prioridade: 'BAIXA',
+    status: 'finalizado',
+    etiquetas: ['Climatização', 'Preventiva Programada'],
+    solicitante: {
+      nome: 'Docente Demo (TI)',
+      nif: '44005',
+      email: 'docente.ti@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'lab-informatica-1',
+      codigo: 'LB-INFO-01',
+      localNome: 'Laboratório de Informática 01 (CAD/CAM)',
+      bloco: 'Bloco B - 1º Andar',
+      setor: 'Tecnologia da Informação',
+    },
+    descricao: 'Higienização preventiva de filtros e drenagem das unidades evaporadoras.',
+    fotosAvaria: [],
+    tecnicosDesignados: [{ uid: 'aux_01', nome: 'Auxiliar Manutenção A', nif: '90011' }],
+    materiais: [],
+    workLogs: [
+      {
+        id: 'wl_demo_4',
+        ticketId: 'os-demo-0005',
+        auxiliarUid: 'aux_01',
+        auxiliarNome: 'Auxiliar Manutenção A',
+        dataExecucao: dateDaysAgo(5),
+        horaInicio: '08:00',
+        horaTermino: '11:00',
+        horasTrabalhadas: 3.0,
+        observacao: 'Limpeza de serpentina, filtros e verificação do dreno.',
+      },
+    ],
+    totalHHT: 3.0,
+    execucao: {
+      dataInicio: isoDaysAgo(5, 4),
+      dataConclusao: isoDaysAgo(5, 1),
+      relatoTecnico: 'Higienização concluída e temperatura estabilizada em 22°C.',
+      fotosConclusao: [],
+    },
+    avaliacao: {
+      status: 'APROVADO',
+      observacoes: 'Serviço conferido e aprovado.',
+      validadoPor: {
+        uid: 'sup_01',
+        nome: 'Supervisor de Manutenção',
+        nif: '11001',
+        email: 'manutencao.ourinhos@sp.senai.br',
+        validadoEm: isoDaysAgo(4, 6),
+      },
+    },
+    notificacao: {
+      emailAberturaEnviado: true,
+      emailEnviadoSolicitante: true,
+      emailEnviadoDirecao: true,
+      enviadoEm: isoDaysAgo(4, 6),
+    },
+    criadoEm: isoDaysAgo(6, 2),
+    atualizadoEm: isoDaysAgo(4, 6),
+  },
+];
+
+// =============================================================================
+// FALLBACK LOCAL (LOCALSTORAGE + BROADCASTCHANNEL)
+// =============================================================================
+
+const KEYS = {
+  tickets: 'sigmanu_v2_tickets',
+  rooms: 'sigmanu_v2_rooms',
+  notifications: 'sigmanu_v2_notifications',
+  settings: 'sigmanu_v2_settings',
+};
+
+const channel =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sigmanu_v2_realtime') : null;
+
+function readStorage<T>(key: string, fallback: T): T {
+  const raw = localStorage.getItem(key);
+  if (raw) {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      // ignora cache corrompido
+    }
+  }
+  localStorage.setItem(key, JSON.stringify(fallback));
+  return fallback;
+}
+
+function writeStorage<T>(key: string, data: T, eventType: string) {
+  localStorage.setItem(key, JSON.stringify(data));
+  channel?.postMessage({ type: eventType, payload: data });
+}
+
+function getApiBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_API_URL?.trim();
+  if (envUrl) return envUrl.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+    return '';
+  }
+  return 'http://localhost:3001';
+}
+
+function mapSupabaseTicket(row: any): Ticket {
+  const photos = Array.isArray(row.service_order_photos) ? row.service_order_photos : [];
+  const fotosAvaria = photos
+    .filter((p: any) => p.etapa === 'ABERTURA')
+    .map((p: any) => p.public_url || p.storage_path);
+  const fotosConclusao = photos
+    .filter((p: any) => p.etapa === 'CONCLUSAO' || p.etapa === 'EXECUCAO')
+    .map((p: any) => p.public_url || p.storage_path);
+
+  const workLogs: WorkLog[] = (Array.isArray(row.work_logs) ? row.work_logs : []).map((w: any) => ({
+    id: w.id,
+    ticketId: w.service_order_id,
+    auxiliarUid: w.auxiliar_id || undefined,
+    auxiliarNome: w.auxiliar_nome,
+    dataExecucao: w.data_execucao,
+    horaInicio: String(w.hora_inicio || '').slice(0, 5),
+    horaTermino: String(w.hora_termino || '').slice(0, 5),
+    horasTrabalhadas: Number(w.horas_trabalhadas || 0),
+    observacao: w.observacao || undefined,
+    criadoEm: w.created_at,
+  }));
+
+  const materiais: MaterialItem[] = (
+    Array.isArray(row.service_order_materials) ? row.service_order_materials : []
+  ).map((m: any) => ({
+    id: m.id,
+    descricao: m.descricao,
+    quantidade: Number(m.quantidade || 1),
+    statusCompra: m.status_compra,
+    observacao: m.observacao || undefined,
+  }));
+
+  const assignees = Array.isArray(row.service_order_assignees) ? row.service_order_assignees : [];
+  const tecnicosDesignados = assignees.map((a: any) => ({
+    uid: a.profile_id,
+    nome: a.profiles?.nome || 'Auxiliar',
+    nif: a.profiles?.nif || '',
+  }));
+
+  return {
+    id: row.id,
+    numeroOS: row.numero_os,
+    categoria: row.categoria,
+    equipamento:
+      row.equipamento_nome || row.equipamento_patrimonio || row.equipamento_serie
+        ? {
+            nome: row.equipamento_nome || undefined,
+            patrimonio: row.equipamento_patrimonio || undefined,
+            serie: row.equipamento_serie || undefined,
+          }
+        : undefined,
+    tipoAtendimento: row.tipo_atendimento,
+    finalidade: row.finalidade,
+    prioridade: row.prioridade,
+    status: row.status === 'triagem' ? 'novo' : row.status,
+    etiquetas: Array.isArray(row.etiquetas) ? row.etiquetas : [],
+    necessidadeAvaliada: row.necessidade_avaliada || undefined,
+    solicitante: {
+      nome: row.solicitante_nome,
+      nif: row.solicitante_nif,
+      email: row.solicitante_email,
+    },
+    ambiente: {
+      localId: row.environment_id || row.environment_codigo,
+      codigo: row.environment_codigo,
+      localNome: row.environment_nome,
+      bloco: row.environment_bloco,
+      setor: row.environment_setor,
+    },
+    descricao: row.descricao,
+    fotosAvaria,
+    planejamento: {
+      dataPlanejada: row.data_planejada || undefined,
+      tempoEstimadoHoras: row.tempo_estimado_horas ? Number(row.tempo_estimado_horas) : undefined,
+      triadoEm: row.triado_em || undefined,
+    },
+    tecnicosDesignados,
+    materiais,
+    workLogs,
+    totalHHT: sumHHT(workLogs),
+    execucao:
+      row.relato_tecnico || row.concluido_em || fotosConclusao.length > 0
+        ? {
+            dataConclusao: row.concluido_em || undefined,
+            relatoTecnico: row.relato_tecnico || undefined,
+            fotosConclusao,
+          }
+        : undefined,
+    avaliacao: row.avaliacao_status
+      ? {
+          status: row.avaliacao_status,
+          observacoes: row.avaliacao_observacoes || undefined,
+          validadoPor: {
+            uid: row.aprovado_por || '',
+            nome: row.aprovado_por_nome || 'Supervisor',
+            nif: row.aprovado_por_nif || '',
+            email: '',
+            validadoEm: row.aprovado_em || row.updated_at,
+          },
+        }
+      : undefined,
+    notificacao: {
+      emailAberturaEnviado: Boolean(row.email_abertura_enviado),
+      emailEnviadoSolicitante: Boolean(row.email_aprovacao_enviado),
+      emailEnviadoDirecao: Boolean(row.email_aprovacao_enviado),
+      enviadoEm: row.notificado_em || undefined,
+    },
+    criadoEm: row.created_at,
+    atualizadoEm: row.updated_at,
+  };
+}
+
+async function uploadPhotoToSupabase(
+  dataUrl: string,
+  ticketId: string,
+  etapa: 'ABERTURA' | 'EXECUCAO' | 'CONCLUSAO',
+  index: number
+): Promise<{ storagePath: string; publicUrl: string }> {
+  if (!supabase) {
+    return { storagePath: dataUrl, publicUrl: dataUrl };
+  }
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  const path = `${ticketId}/${etapa.toLowerCase()}-${Date.now()}-${index}.jpg`;
+  const { error } = await supabase.storage
+    .from('os-photos')
+    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+
+  if (error) {
+    throw error;
+  }
+
+  const { data } = supabase.storage.from('os-photos').getPublicUrl(path);
+  return { storagePath: path, publicUrl: data.publicUrl };
+}
+
+export const MaintenanceService = {
+  isUsingSupabase: isSupabaseConfigured,
+  calculateHours: calcHours,
+  sumHHT,
+
+  // ===========================================================================
+  // SUBSCRIPTIONS EM TEMPO REAL
+  // ===========================================================================
+
+  subscribeTickets(callback: (tickets: Ticket[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchAll = async () => {
+        const { data, error } = await supabase!
+          .from('service_orders')
+          .select(
+            `*,
+             service_order_photos(*),
+             service_order_materials(*),
+             work_logs(*),
+             service_order_assignees(profile_id, profiles(nome, nif))`
+          )
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          callback(data.map(mapSupabaseTicket));
+        }
+      };
+
+      fetchAll();
+      const rt = supabase
+        .channel('sigmanu_tickets_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_orders' }, fetchAll)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'work_logs' }, fetchAll)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_materials' }, fetchAll)
+        .subscribe();
+
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'TICKETS_UPDATED') {
+        callback(event.data.payload);
+      }
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  subscribeRooms(callback: (rooms: RoomEnvironment[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchRooms = async () => {
+        const { data, error } = await supabase!
+          .from('environments')
+          .select('*')
+          .eq('ativo', true)
+          .order('codigo', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((r: any) => ({
+              id: r.id,
+              codigo: r.codigo,
+              slug: r.slug,
+              nome: r.nome,
+              bloco: r.bloco,
+              setor: r.setor,
+              tipo: r.tipo,
+              isUnidadeMovel: Boolean(r.is_unidade_movel),
+              placaOuId: r.placa_ou_id || undefined,
+              ativo: Boolean(r.ativo),
+              criadoEm: r.created_at,
+            }))
+          );
+        }
+      };
+      fetchRooms();
+      const rt = supabase
+        .channel('sigmanu_rooms_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'environments' }, fetchRooms)
+        .subscribe();
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'ROOMS_UPDATED') {
+        callback(event.data.payload);
+      }
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  subscribeNotifications(callback: (items: InAppNotification[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchNotifs = async () => {
+        const { data, error } = await supabase!
+          .from('in_app_notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(30);
+        if (!error && data) {
+          callback(
+            data.map((n: any) => ({
+              id: n.id,
+              ticketId: n.service_order_id || undefined,
+              targetRole: n.target_role,
+              titulo: n.titulo,
+              mensagem: n.mensagem,
+              tipo: n.tipo,
+              lida: Boolean(n.lida),
+              criadoEm: n.created_at,
+            }))
+          );
+        }
+      };
+      fetchNotifs();
+      const rt = supabase
+        .channel('sigmanu_notif_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'in_app_notifications' }, fetchNotifs)
+        .subscribe();
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<InAppNotification[]>(KEYS.notifications, []));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NOTIFICATIONS_UPDATED') {
+        callback(event.data.payload);
+      }
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async getTeamProfiles(): Promise<UserProfile[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('ativo', true)
+        .order('nome', { ascending: true });
+      if (!error && data) {
+        return data.map((p: any) => ({
+          uid: p.id,
+          nome: p.nome,
+          email: p.email,
+          nif: p.nif,
+          role: p.role,
+          setor: p.setor || undefined,
+          especialidade: p.especialidade || undefined,
+          ativo: Boolean(p.ativo),
+        }));
+      }
+    }
+    return DEFAULT_TEAM_PROFILES;
+  },
+
+  async getUrgencyTags(): Promise<UrgencyTag[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('urgency_tags')
+        .select('*')
+        .eq('ativo', true)
+        .order('nivel', { ascending: false });
+      if (!error && data && data.length > 0) {
+        return data.map((t: any) => ({
+          id: t.id,
+          nome: t.nome,
+          slug: t.slug,
+          corHex: t.cor_hex,
+          nivel: t.nivel,
+          slaHoras: t.sla_horas,
+        }));
+      }
+    }
+    return DEFAULT_URGENCY_TAGS;
+  },
+
+  // ===========================================================================
+  // ABERTURA PÚBLICA VIA QR CODE
+  // ===========================================================================
+
+  async createPublicTicket(input: {
+    categoria: OsCategory;
+    equipamento?: { nome?: string; patrimonio?: string; serie?: string };
+    tipoAtendimento: TipoAtendimento;
+    finalidade: FinalidadeServico;
+    prioridade: Prioridade;
+    solicitante: { nome: string; nif: string; email: string };
+    room: RoomEnvironment;
+    descricao: string;
+    fotosDataUrls: string[];
+  }): Promise<Ticket> {
+    const agora = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: created, error } = await supabase
+        .from('service_orders')
+        .insert({
+          environment_id: input.room.id,
+          environment_codigo: input.room.codigo,
+          environment_nome: input.room.nome,
+          environment_bloco: input.room.bloco,
+          environment_setor: input.room.setor,
+          categoria: input.categoria,
+          equipamento_nome: input.equipamento?.nome || null,
+          equipamento_patrimonio: input.equipamento?.patrimonio || null,
+          equipamento_serie: input.equipamento?.serie || null,
+          tipo_atendimento: input.tipoAtendimento,
+          finalidade: input.finalidade,
+          prioridade: input.prioridade,
+          status: 'novo',
+          solicitante_nome: input.solicitante.nome,
+          solicitante_nif: input.solicitante.nif,
+          solicitante_email: input.solicitante.email,
+          descricao: input.descricao,
+        })
+        .select('*')
+        .single();
+
+      if (error || !created) {
+        throw new Error(error?.message || 'Erro ao registrar OS no Supabase.');
+      }
+
+      // Upload múltiplo das fotos de abertura no Storage
+      for (let i = 0; i < input.fotosDataUrls.length; i++) {
+        const { storagePath, publicUrl } = await uploadPhotoToSupabase(
+          input.fotosDataUrls[i],
+          created.id,
+          'ABERTURA',
+          i
+        );
+        await supabase.from('service_order_photos').insert({
+          service_order_id: created.id,
+          etapa: 'ABERTURA',
+          storage_path: storagePath,
+          public_url: publicUrl,
+          mime_type: 'image/jpeg',
+          created_by_name: input.solicitante.nome,
+        });
+      }
+
+      // Notificação in-app + auditoria
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: created.id,
+        target_role: 'supervisor',
+        titulo: `Nova O.S. ${created.numero_os}`,
+        mensagem: `${input.room.nome} (${input.categoria}) — aberta por ${input.solicitante.nome}`,
+        tipo: 'ABERTURA',
+      });
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: created.id,
+        target_role: 'gestao',
+        titulo: `Nova O.S. ${created.numero_os}`,
+        mensagem: `${input.room.nome} (${input.categoria}) — aguardando triagem`,
+        tipo: 'ABERTURA',
+      });
+      await supabase.from('audit_logs').insert({
+        service_order_id: created.id,
+        actor_nome: input.solicitante.nome,
+        actor_role: 'solicitante',
+        acao: 'OS_ABERTA_QR',
+        detalhes: { categoria: input.categoria, ambiente: input.room.codigo, fotos: input.fotosDataUrls.length },
+      });
+
+      const mapped = mapSupabaseTicket({ ...created, service_order_photos: [] });
+      mapped.fotosAvaria = input.fotosDataUrls;
+      this.notifyBackendOpened(mapped);
+      return mapped;
+    }
+
+    // Fallback local
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const nextNum = tickets.length + 1;
+    const year = new Date().getFullYear();
+    const novo: Ticket = {
+      id: `os-${year}-${String(nextNum).padStart(4, '0')}-${Date.now().toString().slice(-3)}`,
+      numeroOS: `FR.7.94-36/${year}-${String(nextNum).padStart(4, '0')}`,
+      categoria: input.categoria,
+      equipamento: input.equipamento,
+      tipoAtendimento: input.tipoAtendimento,
+      finalidade: input.finalidade,
+      prioridade: input.prioridade,
+      status: 'novo',
+      etiquetas: [],
+      solicitante: input.solicitante,
+      ambiente: {
+        localId: input.room.id,
+        codigo: input.room.codigo,
+        localNome: input.room.nome,
+        bloco: input.room.bloco,
+        setor: input.room.setor,
+        isUnidadeMovel: input.room.isUnidadeMovel,
+      },
+      descricao: input.descricao,
+      fotosAvaria: input.fotosDataUrls,
+      tecnicosDesignados: [],
+      materiais: [],
+      workLogs: [],
+      totalHHT: 0,
+      criadoEm: agora,
+      atualizadoEm: agora,
+    };
+
+    tickets.unshift(novo);
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+
+    this.pushLocalNotification({
+      ticketId: novo.id,
+      targetRole: 'supervisor',
+      titulo: `Nova O.S. ${novo.numeroOS}`,
+      mensagem: `${novo.ambiente.localNome} (${novo.categoria}) — aberta via QR Code.`,
+      tipo: 'ABERTURA',
+    });
+    this.pushLocalNotification({
+      ticketId: novo.id,
+      targetRole: 'gestao',
+      titulo: `Nova O.S. ${novo.numeroOS}`,
+      mensagem: `${novo.ambiente.localNome} (${novo.categoria}) — aguardando triagem.`,
+      tipo: 'ABERTURA',
+    });
+
+    this.notifyBackendOpened(novo);
+    return novo;
+  },
+
+  // ===========================================================================
+  // TRIAGEM, ETIQUETAS E DESIGNAÇÃO (SUPERVISOR)
+  // ===========================================================================
+
+  async triageAndAssignTicket(
+    ticketId: string,
+    payload: {
+      necessidadeAvaliada: string;
+      prioridade: Prioridade;
+      tipoAtendimento: TipoAtendimento;
+      etiquetas: string[];
+      dataPlanejada?: string;
+      tecnicos: Array<{ uid: string; nome: string; nif?: string }>;
+    },
+    supervisor: UserProfile
+  ) {
+    const agora = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('service_orders')
+        .update({
+          necessidade_avaliada: payload.necessidadeAvaliada,
+          prioridade: payload.prioridade,
+          tipo_atendimento: payload.tipoAtendimento,
+          etiquetas: payload.etiquetas,
+          data_planejada: payload.dataPlanejada || null,
+          status: payload.tecnicos.length > 0 ? 'planejado' : 'novo',
+          triado_por: supervisor.uid,
+          triado_em: agora,
+        })
+        .eq('id', ticketId);
+
+      await supabase.from('service_order_assignees').delete().eq('service_order_id', ticketId);
+      if (payload.tecnicos.length > 0) {
+        await supabase.from('service_order_assignees').insert(
+          payload.tecnicos.map((t) => ({
+            service_order_id: ticketId,
+            profile_id: t.uid,
+            assigned_by: supervisor.uid,
+          }))
+        );
+      }
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'auxiliar',
+        titulo: 'Nova OS designada',
+        mensagem: `Prioridade ${payload.prioridade} — ${payload.etiquetas.join(', ') || 'Sem etiquetas'}`,
+        tipo: 'DESIGNACAO',
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+
+    tickets[idx].necessidadeAvaliada = payload.necessidadeAvaliada;
+    tickets[idx].prioridade = payload.prioridade;
+    tickets[idx].tipoAtendimento = payload.tipoAtendimento;
+    tickets[idx].etiquetas = payload.etiquetas;
+    tickets[idx].tecnicosDesignados = payload.tecnicos;
+    tickets[idx].planejamento = {
+      ...tickets[idx].planejamento,
+      dataPlanejada: payload.dataPlanejada,
+      atribuidoPor: supervisor.nome,
+      triadoEm: agora,
+    };
+    if (tickets[idx].status === 'novo' && payload.tecnicos.length > 0) {
+      tickets[idx].status = 'planejado';
+    }
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+
+    if (payload.tecnicos.length > 0) {
+      this.pushLocalNotification({
+        ticketId,
+        targetRole: 'auxiliar',
+        titulo: `Demanda Designada (${tickets[idx].numeroOS})`,
+        mensagem: `Atribuída para ${payload.tecnicos.map((t) => t.nome).join(', ')}.`,
+        tipo: 'DESIGNACAO',
+      });
+    }
+  },
+
+  async updateTicketStatus(ticketId: string, status: TicketStatus) {
+    const agora = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('service_orders').update({ status, updated_at: agora }).eq('id', ticketId);
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = status;
+    tickets[idx].atualizadoEm = agora;
+    if (status === 'em_execucao' && !tickets[idx].execucao?.dataInicio) {
+      tickets[idx].execucao = {
+        ...tickets[idx].execucao,
+        dataInicio: agora,
+      };
+    }
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+  },
+
+  // ===========================================================================
+  // APONTAMENTO MANUAL DE HHT (DATA, HORA INÍCIO, HORA TÉRMINO)
+  // ===========================================================================
+
+  async addWorkLog(
+    ticketId: string,
+    input: {
+      auxiliarUid?: string;
+      auxiliarNome: string;
+      dataExecucao: string;
+      horaInicio: string;
+      horaTermino: string;
+      observacao?: string;
+    }
+  ): Promise<WorkLog> {
+    const horas = calcHours(input.horaInicio, input.horaTermino);
+    if (horas <= 0) {
+      throw new Error('A hora de término deve ser maior que a hora de início.');
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('work_logs')
+        .insert({
+          service_order_id: ticketId,
+          auxiliar_id: input.auxiliarUid || null,
+          auxiliar_nome: input.auxiliarNome,
+          data_execucao: input.dataExecucao,
+          hora_inicio: input.horaInicio,
+          hora_termino: input.horaTermino,
+          observacao: input.observacao || null,
+        })
+        .select('*')
+        .single();
+      if (error || !data) throw new Error(error?.message || 'Erro ao salvar apontamento de HHT.');
+      return {
+        id: data.id,
+        ticketId: data.service_order_id,
+        auxiliarUid: data.auxiliar_id || undefined,
+        auxiliarNome: data.auxiliar_nome,
+        dataExecucao: data.data_execucao,
+        horaInicio: String(data.hora_inicio).slice(0, 5),
+        horaTermino: String(data.hora_termino).slice(0, 5),
+        horasTrabalhadas: Number(data.horas_trabalhadas),
+        observacao: data.observacao || undefined,
+      };
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) throw new Error('Ordem de serviço não encontrada.');
+
+    const entry: WorkLog = {
+      id: `wl_${Date.now()}`,
+      ticketId,
+      auxiliarUid: input.auxiliarUid,
+      auxiliarNome: input.auxiliarNome,
+      dataExecucao: input.dataExecucao,
+      horaInicio: input.horaInicio,
+      horaTermino: input.horaTermino,
+      horasTrabalhadas: horas,
+      observacao: input.observacao,
+      criadoEm: new Date().toISOString(),
+    };
+
+    const logs = [...(tickets[idx].workLogs || []), entry];
+    tickets[idx].workLogs = logs;
+    tickets[idx].totalHHT = sumHHT(logs);
+    if (tickets[idx].status === 'planejado') {
+      tickets[idx].status = 'em_execucao';
+    }
+    tickets[idx].atualizadoEm = new Date().toISOString();
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    return entry;
+  },
+
+  async removeWorkLog(ticketId: string, logId: string) {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('work_logs').delete().eq('id', logId);
+      return;
+    }
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].workLogs = (tickets[idx].workLogs || []).filter((w) => w.id !== logId);
+    tickets[idx].totalHHT = sumHHT(tickets[idx].workLogs);
+    tickets[idx].atualizadoEm = new Date().toISOString();
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+  },
+
+  // ===========================================================================
+  // MATERIAIS E CONCLUSÃO PELO AUXILIAR
+  // ===========================================================================
+
+  async addMaterial(ticketId: string, item: Omit<MaterialItem, 'id'>) {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('service_order_materials').insert({
+        service_order_id: ticketId,
+        descricao: item.descricao,
+        quantidade: item.quantidade,
+        status_compra: item.statusCompra,
+        observacao: item.observacao || null,
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].materiais = [
+      ...(tickets[idx].materiais || []),
+      { ...item, id: `mat_${Date.now()}` },
+    ];
+    tickets[idx].atualizadoEm = new Date().toISOString();
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+  },
+
+  async completeExecution(ticketId: string, relato: string, fotosConclusao: string[], actorName: string) {
+    const agora = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      for (let i = 0; i < fotosConclusao.length; i++) {
+        if (fotosConclusao[i].startsWith('data:')) {
+          const { storagePath, publicUrl } = await uploadPhotoToSupabase(
+            fotosConclusao[i],
+            ticketId,
+            'CONCLUSAO',
+            i
+          );
+          await supabase.from('service_order_photos').insert({
+            service_order_id: ticketId,
+            etapa: 'CONCLUSAO',
+            storage_path: storagePath,
+            public_url: publicUrl,
+            mime_type: 'image/jpeg',
+            created_by_name: actorName,
+          });
+        }
+      }
+
+      await supabase
+        .from('service_orders')
+        .update({
+          status: 'aguardando_aprovacao',
+          relato_tecnico: relato,
+          concluido_em: agora,
+        })
+        .eq('id', ticketId);
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'supervisor',
+        titulo: 'Execução concluída — Aguardando aprovação',
+        mensagem: `${actorName} enviou a OS para vistoria final.`,
+        tipo: 'EXECUCAO',
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'aguardando_aprovacao';
+    tickets[idx].execucao = {
+      ...tickets[idx].execucao,
+      dataConclusao: agora,
+      relatoTecnico: relato,
+      fotosConclusao,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+
+    this.pushLocalNotification({
+      ticketId,
+      targetRole: 'supervisor',
+      titulo: `Vistoria Pendente (${tickets[idx].numeroOS})`,
+      mensagem: `${actorName} finalizou a execução. Aguardando aprovação.`,
+      tipo: 'EXECUCAO',
+    });
+  },
+
+  // ===========================================================================
+  // APROVAÇÃO / DEVOLUÇÃO FINAL (SUPERVISOR)
+  // ===========================================================================
+
+  async validateTicket(
+    ticketId: string,
+    statusAvaliacao: 'APROVADO' | 'PENDENCIAS' | 'REPROVADO',
+    observacoes: string,
+    supervisor: UserProfile
+  ) {
+    const agora = new Date().toISOString();
+    const novoStatus: TicketStatus = statusAvaliacao === 'APROVADO' ? 'finalizado' : 'reprovado';
+
+    if (isSupabaseConfigured && supabase) {
+      await supabase
+        .from('service_orders')
+        .update({
+          status: novoStatus,
+          avaliacao_status: statusAvaliacao,
+          avaliacao_observacoes: observacoes,
+          aprovado_por: supervisor.uid,
+          aprovado_por_nome: supervisor.nome,
+          aprovado_por_nif: supervisor.nif,
+          aprovado_em: agora,
+          email_aprovacao_enviado: statusAvaliacao === 'APROVADO',
+          notificado_em: statusAvaliacao === 'APROVADO' ? agora : null,
+        })
+        .eq('id', ticketId);
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: statusAvaliacao === 'APROVADO' ? 'gestao' : 'auxiliar',
+        titulo: statusAvaliacao === 'APROVADO' ? 'O.S. Aprovada pela Supervisão' : 'O.S. devolvida com pendências',
+        mensagem: observacoes || `Avaliado por ${supervisor.nome}`,
+        tipo: statusAvaliacao === 'APROVADO' ? 'APROVACAO' : 'PENDENCIA',
+      });
+    } else {
+      const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+      const idx = tickets.findIndex((t) => t.id === ticketId);
+      if (idx === -1) return;
+
+      tickets[idx].status = novoStatus;
+      tickets[idx].avaliacao = {
+        status: statusAvaliacao,
+        observacoes,
+        validadoPor: {
+          uid: supervisor.uid,
+          nome: supervisor.nome,
+          nif: supervisor.nif,
+          email: supervisor.email,
+          validadoEm: agora,
+        },
+      };
+      if (statusAvaliacao === 'APROVADO') {
+        tickets[idx].notificacao = {
+          ...tickets[idx].notificacao,
+          emailEnviadoSolicitante: true,
+          emailEnviadoDirecao: true,
+          enviadoEm: agora,
+        };
+      }
+      tickets[idx].atualizadoEm = agora;
+      writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+
+      this.pushLocalNotification({
+        ticketId,
+        targetRole: statusAvaliacao === 'APROVADO' ? 'gestao' : 'auxiliar',
+        titulo:
+          statusAvaliacao === 'APROVADO'
+            ? `O.S. Aprovada (${tickets[idx].numeroOS})`
+            : `O.S. Devolvida (${tickets[idx].numeroOS})`,
+        mensagem:
+          statusAvaliacao === 'APROVADO'
+            ? `Aprovada por ${supervisor.nome}. Aviso enviado ao solicitante e à gestão.`
+            : observacoes || 'Ajustes solicitados pelo supervisor.',
+        tipo: statusAvaliacao === 'APROVADO' ? 'APROVACAO' : 'PENDENCIA',
+      });
+
+      if (statusAvaliacao === 'APROVADO') {
+        this.notifyBackendCompletion(tickets[idx]);
+      }
+    }
+  },
+
+  // ===========================================================================
+  // NOTIFICAÇÕES POR E-MAIL (BACKEND EXPRESS)
+  // ===========================================================================
+
+  async notifyBackendOpened(ticket: Ticket) {
+    const settings = this.getSettings();
+    if (!settings.enviarNaAbertura) return;
+
+    try {
+      await fetch(`${getApiBaseUrl()}/api/notify/ticket-opened`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ticketId: ticket.id,
+          numeroOS: ticket.numeroOS,
+          categoria: ticket.categoria,
+          finalidade: ticket.finalidade,
+          prioridade: ticket.prioridade,
+          equipamento: ticket.equipamento,
+          ambiente: ticket.ambiente,
+          solicitante: ticket.solicitante,
+          descricao: ticket.descricao,
+          quantidadeFotos: ticket.fotosAvaria.length,
+          destinatariosSupervisores: settings.emailsSupervisores,
+          destinatariosGestao: settings.emailsGestao,
+        }),
+      });
+    } catch {
+      console.info('[MaintenanceService] Backend de e-mail offline no momento (modo local).');
+    }
+  },
+
+  async notifyBackendCompletion(ticket: Ticket) {
+    const settings = this.getSettings();
+    if (!settings.enviarAoFinalizar) return;
+
+    try {
+      await fetch(`${getApiBaseUrl()}/api/notify/ticket-completed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ticketId: ticket.id,
+          numeroOS: ticket.numeroOS,
+          categoria: ticket.categoria,
+          finalidade: ticket.finalidade,
+          tipoAtendimento: ticket.tipoAtendimento,
+          equipamento: ticket.equipamento,
+          totalHHT: ticket.totalHHT,
+          ambiente: ticket.ambiente,
+          solicitante: ticket.solicitante,
+          descricao: ticket.descricao,
+          tecnicos: ticket.tecnicosDesignados || [],
+          materiais: ticket.materiais || [],
+          execucao: ticket.execucao || { relatoTecnico: 'Concluído' },
+          avaliacao: ticket.avaliacao,
+          destinatariosDirecao: settings.emailsGestao,
+        }),
+      });
+    } catch {
+      console.info('[MaintenanceService] Backend de e-mail offline no momento (modo local).');
+    }
+  },
+
+  // ===========================================================================
+  // NOTIFICAÇÕES IN-APP E AMBIENTES / UNIDADES MÓVEIS
+  // ===========================================================================
+
+  pushLocalNotification(input: Omit<InAppNotification, 'id' | 'lida' | 'criadoEm'>) {
+    const list = readStorage<InAppNotification[]>(KEYS.notifications, []);
+    list.unshift({
+      ...input,
+      id: `notif_${Date.now()}_${Math.floor(Math.random() * 100)}`,
+      lida: false,
+      criadoEm: new Date().toISOString(),
+    });
+    writeStorage(KEYS.notifications, list.slice(0, 40), 'NOTIFICATIONS_UPDATED');
+  },
+
+  async markNotificationRead(id: string) {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('in_app_notifications').update({ lida: true }).eq('id', id);
+      return;
+    }
+    const list = readStorage<InAppNotification[]>(KEYS.notifications, []);
+    writeStorage(
+      KEYS.notifications,
+      list.map((n) => (n.id === id ? { ...n, lida: true } : n)),
+      'NOTIFICATIONS_UPDATED'
+    );
+  },
+
+  async markAllNotificationsRead() {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('in_app_notifications').update({ lida: true }).eq('lida', false);
+      return;
+    }
+    const list = readStorage<InAppNotification[]>(KEYS.notifications, []);
+    writeStorage(
+      KEYS.notifications,
+      list.map((n) => ({ ...n, lida: true })),
+      'NOTIFICATIONS_UPDATED'
+    );
+  },
+
+  async createRoom(room: Omit<RoomEnvironment, 'id' | 'criadoEm'>): Promise<RoomEnvironment> {
+    const slug =
+      room.codigo
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '-')
+        .replace(/-+/g, '-') +
+      '-' +
+      Math.floor(Math.random() * 900 + 100);
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('environments')
+        .insert({
+          codigo: room.codigo.toUpperCase(),
+          slug,
+          nome: room.nome,
+          bloco: room.bloco,
+          setor: room.setor,
+          tipo: room.tipo,
+          is_unidade_movel: Boolean(room.isUnidadeMovel),
+          placa_ou_id: room.placaOuId || null,
+          ativo: true,
+        })
+        .select('*')
+        .single();
+      if (error || !data) throw new Error(error?.message || 'Erro ao cadastrar ambiente.');
+      return {
+        id: data.id,
+        codigo: data.codigo,
+        slug: data.slug,
+        nome: data.nome,
+        bloco: data.bloco,
+        setor: data.setor,
+        tipo: data.tipo,
+        isUnidadeMovel: Boolean(data.is_unidade_movel),
+        placaOuId: data.placa_ou_id || undefined,
+        ativo: Boolean(data.ativo),
+        criadoEm: data.created_at,
+      };
+    }
+
+    const rooms = readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS);
+    const novo: RoomEnvironment = {
+      ...room,
+      codigo: room.codigo.toUpperCase(),
+      id: slug,
+      slug,
+      criadoEm: new Date().toISOString(),
+    };
+    rooms.push(novo);
+    writeStorage(KEYS.rooms, rooms, 'ROOMS_UPDATED');
+    return novo;
+  },
+
+  getSettings(): NotificationSettings {
+    return readStorage<NotificationSettings>(KEYS.settings, INITIAL_SETTINGS);
+  },
+
+  saveSettings(settings: NotificationSettings) {
+    localStorage.setItem(KEYS.settings, JSON.stringify(settings));
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('notification_settings').upsert({
+        id: 1,
+        emails_gestao: settings.emailsGestao,
+        emails_supervisores: settings.emailsSupervisores,
+        enviar_na_abertura: settings.enviarNaAbertura,
+        enviar_ao_finalizar: settings.enviarAoFinalizar,
+        notificar_auxiliares_na_designacao: settings.notificarAuxiliaresNaDesignacao,
+      });
+    }
+  },
+};
