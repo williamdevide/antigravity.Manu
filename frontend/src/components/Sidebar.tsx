@@ -90,7 +90,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'ambientes', label: 'Ambientes & Salas', Icon: Building2, badge: counts.rooms, show: canViewAnalytics },
         { id: 'etiquetas', label: 'Grau de Necessidade', Icon: Tags, badge: counts.tags, show: canViewAnalytics },
         { id: 'usuarios', label: isAuxiliar || isLimpeza ? 'Meu Perfil' : 'Usuários', Icon: Users, badge: isAuxiliar || isLimpeza ? undefined : counts.users, show: true },
-        { id: 'cargos', label: 'Cargos & Nomes', Icon: ShieldCheck, show: isAdmin },
+        { id: 'cargos', label: 'Níveis de Acesso', Icon: ShieldCheck, show: isAdmin },
       ],
     },
   ];

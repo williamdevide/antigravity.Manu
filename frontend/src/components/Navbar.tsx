@@ -29,7 +29,7 @@ const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = 
   ambientes: { title: 'Ambientes & Salas', subtitle: 'Cadastro de salas, oficinas, laboratórios e unidades móveis' },
   etiquetas: { title: 'Grau de Necessidade', subtitle: 'Etiquetas de urgência com cor, nível e SLA' },
   usuarios: { title: 'Usuários', subtitle: 'Gestão hierárquica da equipe e perfis' },
-  cargos: { title: 'Cargos & Nomes', subtitle: 'Configuração de nomes e cores dos cargos (Admin)' },
+  cargos: { title: 'Níveis de Acesso', subtitle: 'Configuração de nomes e cores dos níveis (Admin)' },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({

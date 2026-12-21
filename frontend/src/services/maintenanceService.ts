@@ -21,7 +21,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
   { code: 'admin', displayName: 'Administrador', description: 'Acesso total ao sistema, gestão de cargos e todos os usuários.', corHex: '#111827', hierarchyLevel: 100, isSystem: true, ativo: true },
   { code: 'gestao', displayName: 'Gestão', description: 'Visão estratégica, indicadores, gestão de gestão, supervisão, auxiliares e limpeza.', corHex: '#059669', hierarchyLevel: 80, isSystem: true, ativo: true },
   { code: 'supervisor', displayName: 'Supervisor', description: 'Triagem, urgência, aprovação de O.S., gestão de supervisão, auxiliares e limpeza.', corHex: '#b01020', hierarchyLevel: 60, isSystem: true, ativo: true },
-  { code: 'auxiliar', displayName: 'Auxiliar de Manutenção', description: 'Execução de O.S. designadas, HHT e fotos (visão mobile-first).', corHex: '#004B8D', hierarchyLevel: 40, isSystem: true, ativo: true },
+  { code: 'auxiliar', displayName: 'Oficial', description: 'Execução de O.S. designadas, HHT e fotos (visão mobile-first).', corHex: '#004B8D', hierarchyLevel: 40, isSystem: true, ativo: true },
   { code: 'limpeza', displayName: 'Limpeza', description: 'Registro de início/fim/cancelamento de limpezas via QR Code.', corHex: '#0891b2', hierarchyLevel: 40, isSystem: true, ativo: true },
 ];
 
@@ -788,6 +788,7 @@ export const MaintenanceService = {
         return data.map((p: any) => ({
           uid: p.id,
           nome: p.nome,
+          cargo: p.cargo || undefined,
           email: p.email,
           nif: p.nif,
           role: p.role,
@@ -1708,6 +1709,7 @@ export const MaintenanceService = {
             data.map((p: any) => ({
               uid: p.id,
               nome: p.nome,
+              cargo: p.cargo || undefined,
               email: p.email,
               nif: p.nif,
               role: p.role,
@@ -1738,6 +1740,7 @@ export const MaintenanceService = {
 
   async createTeamUser(input: {
     nome: string;
+    cargo?: string;
     email: string;
     nif: string;
     role: 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
@@ -1748,6 +1751,7 @@ export const MaintenanceService = {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.rpc('admin_create_user', {
         p_nome: input.nome,
+        p_cargo: input.cargo || null,
         p_email: input.email,
         p_nif: input.nif,
         p_role: input.role,
@@ -1764,6 +1768,7 @@ export const MaintenanceService = {
     list.push({
       uid: `usr_${Date.now()}`,
       nome: input.nome.trim(),
+      cargo: input.cargo?.trim() || undefined,
       email: input.email.trim().toLowerCase(),
       nif: input.nif.trim(),
       role: input.role,
@@ -1779,6 +1784,7 @@ export const MaintenanceService = {
     uid: string,
     input: {
       nome: string;
+      cargo?: string;
       nif: string;
       role: 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
       setor?: string;
@@ -1791,6 +1797,7 @@ export const MaintenanceService = {
       const { error } = await supabase.rpc('admin_update_user', {
         p_user_id: uid,
         p_nome: input.nome,
+        p_cargo: input.cargo || null,
         p_nif: input.nif,
         p_role: input.role,
         p_setor: input.setor || null,
@@ -1811,6 +1818,7 @@ export const MaintenanceService = {
           ? {
               ...u,
               nome: input.nome.trim(),
+              cargo: input.cargo?.trim() || undefined,
               nif: input.nif.trim(),
               role: input.role,
               setor: input.setor?.trim() || undefined,

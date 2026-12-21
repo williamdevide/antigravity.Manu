@@ -89,9 +89,9 @@ export const RolesCrud: React.FC<RolesCrudProps> = ({ roles }) => {
     <div className="space-y-4">
       <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-extrabold text-base">Nomes e Hierarquia de Cargos</h2>
+          <h2 className="font-extrabold text-base">Níveis de Acesso do Sistema</h2>
           <p className="text-xs text-[#4b5563] dark:text-slate-400">
-            Personalize o nome de exibição e a cor dos cargos exibidos em todo o sistema (exclusivo Admin).
+            Personalize o nome de exibição e a cor dos níveis (Admin, Gestão, Supervisor, Oficial, Limpeza).
           </p>
         </div>
         <button

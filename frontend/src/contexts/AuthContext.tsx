@@ -50,7 +50,8 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
   },
   auxiliar: {
     uid: 'aux_01',
-    nome: 'Auxiliar Manutenção A',
+    nome: 'Oficial Manutenção A',
+    cargo: 'Oficial de Manutenção',
     email: 'auxiliar.a@sp.senai.br',
     nif: '20001',
     role: 'auxiliar',
@@ -95,6 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCurrentUser({
         uid: data.id,
         nome: data.nome,
+        cargo: data.cargo || undefined,
         email: data.email,
         nif: data.nif,
         role: data.role as UserRole,

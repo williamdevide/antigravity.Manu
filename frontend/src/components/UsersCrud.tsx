@@ -19,6 +19,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfile | null>(null);
   const [nome, setNome] = useState('');
+  const [cargo, setCargo] = useState('');
   const [email, setEmail] = useState('');
   const [nif, setNif] = useState('');
   const [role, setRole] = useState<EditableRole>('auxiliar');
@@ -63,6 +64,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
       const okQ =
         !q ||
         u.nome.toLowerCase().includes(q) ||
+        (u.cargo || '').toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.nif.toLowerCase().includes(q);
       const okRole = roleFiltro === 'TODOS' || u.role === roleFiltro;
@@ -73,6 +75,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
   const openCreate = () => {
     setEditing(null);
     setNome('');
+    setCargo('');
     setEmail('');
     setNif('');
     setRole(allowedRoles.includes('auxiliar') ? 'auxiliar' : allowedRoles[0] || 'auxiliar');
@@ -87,6 +90,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
   const openEdit = (u: UserProfile) => {
     setEditing(u);
     setNome(u.nome);
+    setCargo(u.cargo || '');
     setEmail(u.email);
     setNif(u.nif);
     setRole((u.role === 'solicitante' ? 'auxiliar' : u.role) as EditableRole);
@@ -106,12 +110,12 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
       setErro('Informe Nome completo e NIF.');
       return;
     }
-    if (!editing && (!email.includes('@') || password.length < 6)) {
-      setErro('Informe um e-mail válido e senha inicial com pelo menos 6 caracteres.');
+    if (!editing && (!email.includes('@') || password.length < 3)) {
+      setErro('Informe um e-mail válido e senha inicial com pelo menos 3 caracteres.');
       return;
     }
-    if (editing && password.trim().length > 0 && password.trim().length < 6) {
-      setErro('A nova senha deve ter pelo menos 6 caracteres.');
+    if (editing && password.trim().length > 0 && password.trim().length < 3) {
+      setErro('A nova senha deve ter pelo menos 3 caracteres.');
       return;
     }
 
@@ -120,6 +124,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
       if (editing) {
         await MaintenanceService.updateTeamUser(editing.uid, {
           nome,
+          cargo,
           nif,
           role,
           setor,
@@ -133,6 +138,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
       } else {
         await MaintenanceService.createTeamUser({
           nome,
+          cargo,
           email,
           nif,
           role,
@@ -178,7 +184,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
               onChange={(e) => setRoleFiltro(e.target.value)}
               className="px-3 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
             >
-              <option value="TODOS">Todos os Cargos</option>
+              <option value="TODOS">Todos os Níveis</option>
               {allowedRoles.map((r) => (
                 <option key={r} value={r}>
                   {getRoleDef(r)?.displayName || r}
@@ -203,10 +209,10 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-[#374151] dark:text-slate-300 font-bold uppercase text-[11px] border-b border-[#d8d9e0] dark:border-slate-800">
               <tr>
                 <th className="py-3 px-4">Nome</th>
+                <th className="py-3 px-4">Cargo</th>
+                <th className="py-3 px-4">Nível de Acesso</th>
                 <th className="py-3 px-4">E-mail</th>
                 <th className="py-3 px-4">NIF</th>
-                <th className="py-3 px-4">Cargo</th>
-                <th className="py-3 px-4">Setor / Especialidade</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Ação</th>
               </tr>
@@ -224,8 +230,9 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">{u.email}</td>
-                    <td className="py-3 px-4 font-mono text-xs">{u.nif}</td>
+                    <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300 whitespace-nowrap">
+                      {u.cargo || '—'}
+                    </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
                         className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full text-white"
@@ -234,10 +241,8 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
                         {def?.displayName || u.role}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#4b5563] dark:text-slate-400">
-                      <div>{u.setor || '—'}</div>
-                      {u.especialidade && <div className="text-[11px]">{u.especialidade}</div>}
-                    </td>
+                    <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">{u.email}</td>
+                    <td className="py-3 px-4 font-mono text-xs">{u.nif}</td>
                     <td className="py-3 px-4">
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -331,7 +336,17 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Cargo *</label>
+                  <label className="block text-xs font-bold mb-1">Cargo (identificação)</label>
+                  <input
+                    type="text"
+                    value={cargo}
+                    onChange={(e) => setCargo(e.target.value)}
+                    placeholder="Ex: Coordenador, Empresas, Oficial..."
+                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Nível de Acesso *</label>
                   <select
                     disabled={isSelfOnly}
                     value={role}
@@ -345,20 +360,21 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({ users, roleDefinitions }) 
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">
-                    {editing ? 'Nova senha (opcional)' : 'Senha inicial * (mín. 6)'}
-                  </label>
-                  <input
-                    type="password"
-                    required={!editing}
-                    minLength={editing ? undefined : 6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={editing ? 'Em branco para manter' : '••••••••'}
-                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
-                  />
-                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  {editing ? 'Nova senha (opcional)' : 'Senha inicial * (mín. 3)'}
+                </label>
+                <input
+                  type="password"
+                  required={!editing}
+                  minLength={editing ? undefined : 3}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={editing ? 'Em branco para manter' : 'Ex: 123'}
+                  className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

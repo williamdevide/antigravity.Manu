@@ -75,6 +75,7 @@ export type StatusMaterial =
 export interface UserProfile {
   uid: string;
   nome: string;
+  cargo?: string;
   email: string;
   nif: string;
   role: UserRole;
