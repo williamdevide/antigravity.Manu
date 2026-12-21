@@ -632,7 +632,7 @@ export const MaintenanceService = {
              service_order_photos(*),
              service_order_materials(*),
              work_logs(*),
-             service_order_assignees(profile_id, profiles(nome, nif))`
+             service_order_assignees(profile_id, profiles!service_order_assignees_profile_id_fkey(nome, nif))`
           )
           .order('created_at', { ascending: false });
         if (!error && data) {
