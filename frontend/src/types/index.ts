@@ -1,5 +1,14 @@
 export type UserRole = 'supervisor' | 'auxiliar' | 'gestao' | 'solicitante';
 
+export type AppSection =
+  | 'kanban'
+  | 'tabela'
+  | 'indicadores'
+  | 'qrcodes'
+  | 'ambientes'
+  | 'etiquetas'
+  | 'usuarios';
+
 export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL';
 
 export type TicketStatus =
@@ -58,6 +67,7 @@ export interface UrgencyTag {
   corHex: string;
   nivel: number;
   slaHoras?: number | null;
+  ativo?: boolean;
 }
 
 export interface MaterialItem {

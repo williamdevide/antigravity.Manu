@@ -441,6 +441,8 @@ export const INITIAL_TICKETS: Ticket[] = [
 const KEYS = {
   tickets: 'sigmanu_v2_tickets',
   rooms: 'sigmanu_v2_rooms',
+  tags: 'sigmanu_v2_tags',
+  users: 'sigmanu_v2_users',
   notifications: 'sigmanu_v2_notifications',
   settings: 'sigmanu_v2_settings',
 };
@@ -1478,6 +1480,319 @@ export const MaintenanceService = {
     rooms.push(novo);
     writeStorage(KEYS.rooms, rooms, 'ROOMS_UPDATED');
     return novo;
+  },
+
+  subscribeAllRooms(callback: (rooms: RoomEnvironment[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchRooms = async () => {
+        const { data, error } = await supabase!
+          .from('environments')
+          .select('*')
+          .order('codigo', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((r: any) => ({
+              id: r.id,
+              codigo: r.codigo,
+              slug: r.slug,
+              nome: r.nome,
+              bloco: r.bloco,
+              setor: r.setor,
+              tipo: r.tipo,
+              isUnidadeMovel: Boolean(r.is_unidade_movel),
+              placaOuId: r.placa_ou_id || undefined,
+              ativo: Boolean(r.ativo),
+              criadoEm: r.created_at,
+            }))
+          );
+        }
+      };
+      fetchRooms();
+      const rt = supabase
+        .channel('sigmanu_all_rooms_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'environments' }, fetchRooms)
+        .subscribe();
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'ROOMS_UPDATED') callback(event.data.payload);
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async updateRoom(id: string, patch: Partial<RoomEnvironment>): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const payload: Record<string, unknown> = {};
+      if (patch.codigo !== undefined) payload.codigo = patch.codigo.toUpperCase();
+      if (patch.nome !== undefined) payload.nome = patch.nome;
+      if (patch.bloco !== undefined) payload.bloco = patch.bloco;
+      if (patch.setor !== undefined) payload.setor = patch.setor;
+      if (patch.tipo !== undefined) payload.tipo = patch.tipo;
+      if (patch.isUnidadeMovel !== undefined) payload.is_unidade_movel = patch.isUnidadeMovel;
+      if (patch.placaOuId !== undefined) payload.placa_ou_id = patch.placaOuId || null;
+      if (patch.ativo !== undefined) payload.ativo = patch.ativo;
+
+      const { error } = await supabase.from('environments').update(payload).eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const rooms = readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS);
+    const updated = rooms.map((r) => (r.id === id ? { ...r, ...patch } : r));
+    writeStorage(KEYS.rooms, updated, 'ROOMS_UPDATED');
+  },
+
+  async deleteRoom(id: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('environments').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const rooms = readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS);
+    writeStorage(KEYS.rooms, rooms.filter((r) => r.id !== id), 'ROOMS_UPDATED');
+  },
+
+  // ===========================================================================
+  // CRUD DE GRAU DE NECESSIDADE / ETIQUETAS DE URGÊNCIA
+  // ===========================================================================
+
+  subscribeUrgencyTags(callback: (tags: UrgencyTag[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchTags = async () => {
+        const { data, error } = await supabase!
+          .from('urgency_tags')
+          .select('*')
+          .order('nivel', { ascending: false })
+          .order('nome', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((t: any) => ({
+              id: t.id,
+              nome: t.nome,
+              slug: t.slug,
+              corHex: t.cor_hex,
+              nivel: t.nivel,
+              slaHoras: t.sla_horas,
+              ativo: Boolean(t.ativo),
+            }))
+          );
+        }
+      };
+      fetchTags();
+      const rt = supabase
+        .channel('sigmanu_tags_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'urgency_tags' }, fetchTags)
+        .subscribe();
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true }))));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'TAGS_UPDATED') callback(event.data.payload);
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async createUrgencyTag(input: {
+    nome: string;
+    corHex: string;
+    nivel: number;
+    slaHoras?: number | null;
+  }): Promise<void> {
+    const slug = input.nome
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('urgency_tags').insert({
+        nome: input.nome.trim(),
+        slug: `${slug}-${Date.now().toString().slice(-3)}`,
+        cor_hex: input.corHex,
+        nivel: input.nivel,
+        sla_horas: input.slaHoras || null,
+        ativo: true,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const list = readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
+    list.push({
+      id: `tag_${Date.now()}`,
+      nome: input.nome.trim(),
+      slug,
+      corHex: input.corHex,
+      nivel: input.nivel,
+      slaHoras: input.slaHoras || null,
+      ativo: true,
+    });
+    writeStorage(KEYS.tags, list, 'TAGS_UPDATED');
+  },
+
+  async updateUrgencyTag(id: string, patch: Partial<UrgencyTag>): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const payload: Record<string, unknown> = {};
+      if (patch.nome !== undefined) payload.nome = patch.nome.trim();
+      if (patch.corHex !== undefined) payload.cor_hex = patch.corHex;
+      if (patch.nivel !== undefined) payload.nivel = patch.nivel;
+      if (patch.slaHoras !== undefined) payload.sla_horas = patch.slaHoras || null;
+      if (patch.ativo !== undefined) payload.ativo = patch.ativo;
+      const { error } = await supabase.from('urgency_tags').update(payload).eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const list = readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
+    writeStorage(KEYS.tags, list.map((t) => (t.id === id ? { ...t, ...patch } : t)), 'TAGS_UPDATED');
+  },
+
+  async deleteUrgencyTag(id: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('urgency_tags').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const list = readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
+    writeStorage(KEYS.tags, list.filter((t) => t.id !== id), 'TAGS_UPDATED');
+  },
+
+  // ===========================================================================
+  // CRUD DE USUÁRIOS (EQUIPE: SUPERVISOR, AUXILIAR, GESTÃO)
+  // ===========================================================================
+
+  subscribeTeamProfiles(callback: (users: UserProfile[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchUsers = async () => {
+        const { data, error } = await supabase!
+          .from('profiles')
+          .select('*')
+          .order('nome', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((p: any) => ({
+              uid: p.id,
+              nome: p.nome,
+              email: p.email,
+              nif: p.nif,
+              role: p.role,
+              setor: p.setor || undefined,
+              especialidade: p.especialidade || undefined,
+              ativo: Boolean(p.ativo),
+            }))
+          );
+        }
+      };
+      fetchUsers();
+      const rt = supabase
+        .channel('sigmanu_profiles_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, fetchUsers)
+        .subscribe();
+      return () => {
+        supabase!.removeChannel(rt);
+      };
+    }
+
+    callback(readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'USERS_UPDATED') callback(event.data.payload);
+    };
+    channel?.addEventListener('message', onMessage);
+    return () => channel?.removeEventListener('message', onMessage);
+  },
+
+  async createTeamUser(input: {
+    nome: string;
+    email: string;
+    nif: string;
+    role: 'supervisor' | 'auxiliar' | 'gestao';
+    setor?: string;
+    especialidade?: string;
+    password: string;
+  }): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc('admin_create_user', {
+        p_nome: input.nome,
+        p_email: input.email,
+        p_nif: input.nif,
+        p_role: input.role,
+        p_setor: input.setor || null,
+        p_especialidade: input.especialidade || null,
+        p_password: input.password,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const list = readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES);
+    list.push({
+      uid: `usr_${Date.now()}`,
+      nome: input.nome.trim(),
+      email: input.email.trim().toLowerCase(),
+      nif: input.nif.trim(),
+      role: input.role,
+      setor: input.setor?.trim() || undefined,
+      especialidade: input.especialidade?.trim() || undefined,
+      ativo: true,
+    });
+    writeStorage(KEYS.users, list, 'USERS_UPDATED');
+  },
+
+  async updateTeamUser(
+    uid: string,
+    input: {
+      nome: string;
+      nif: string;
+      role: 'supervisor' | 'auxiliar' | 'gestao';
+      setor?: string;
+      especialidade?: string;
+      ativo: boolean;
+      newPassword?: string;
+    }
+  ): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc('admin_update_user', {
+        p_user_id: uid,
+        p_nome: input.nome,
+        p_nif: input.nif,
+        p_role: input.role,
+        p_setor: input.setor || null,
+        p_especialidade: input.especialidade || null,
+        p_ativo: input.ativo,
+        p_new_password: input.newPassword?.trim() || null,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const list = readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES);
+    writeStorage(
+      KEYS.users,
+      list.map((u) =>
+        u.uid === uid
+          ? {
+              ...u,
+              nome: input.nome.trim(),
+              nif: input.nif.trim(),
+              role: input.role,
+              setor: input.setor?.trim() || undefined,
+              especialidade: input.especialidade?.trim() || undefined,
+              ativo: input.ativo,
+            }
+          : u
+      ),
+      'USERS_UPDATED'
+    );
   },
 
   getSettings(): NotificationSettings {

@@ -2,6 +2,22 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [2.1.0] - 2026-12-21
+
+### Added
+- Menu hambúrguer com **barra lateral (Sidebar)** retrátil no desktop e Drawer no mobile (`Sidebar.tsx`), organizando Operação, Análise, QR Codes, Cadastros e Sistema.
+- **CRUD completo de Ambientes & Salas** (`EnvironmentsCrud.tsx`): criar, editar, ativar/desativar, excluir e testar QR Code de salas, oficinas, laboratórios e Unidades Móveis.
+- **Central de QR Codes com Exportação PDF** (`QRCodeCenter.tsx` + `qrPdfExport.ts` via `jspdf`/`qrcode`): visualização de todas as placas, seleção individual/total e geração de PDF A4 (grade 2×3 com marca SENAI e borda de recorte).
+- **CRUD de Grau de Necessidade & Etiquetas** (`UrgencyTagsCrud.tsx`): cadastro de nome, cor personalizada (color picker + presets), nível (1–5), SLA opcional e pré-visualização ao vivo.
+- **CRUD de Usuários da Equipe** (`UsersCrud.tsx`): gestão de perfis `supervisor`, `auxiliar` e `gestao` com troca de senha opcional e ativação/desativação, apoiado pelas RPCs seguras `admin_create_user` e `admin_update_user` (`supabase/migrations/003_admin_cruds_rpc.sql`).
+- Documentação visual `documentation/DESIGN.md` alinhada a `wdk-design` e `wdk-senai`.
+
+### Changed
+- `Navbar.tsx` simplificada com botão hambúrguer, título dinâmico da seção atual, botão rápido de abertura QR, sino de notificações e alternância de tema.
+
+### Removed
+- Componente legado `RoomQRManager.tsx` (substituído por `QRCodeCenter.tsx` e `EnvironmentsCrud.tsx`).
+
 ## [2.0.0] - 2026-12-21
 
 ### Added

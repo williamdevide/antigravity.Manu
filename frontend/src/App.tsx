@@ -6,23 +6,39 @@ import {
   Activity,
   Database,
 } from 'lucide-react';
-import { Navbar, AppTab } from './components/Navbar';
+import { Sidebar } from './components/Sidebar';
+import { Navbar } from './components/Navbar';
 import { KanbanBoard } from './components/KanbanBoard';
-import { RoomQRManager } from './components/RoomQRManager';
+import { QRCodeCenter } from './components/QRCodeCenter';
+import { EnvironmentsCrud } from './components/EnvironmentsCrud';
+import { UrgencyTagsCrud } from './components/UrgencyTagsCrud';
+import { UsersCrud } from './components/UsersCrud';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { PublicQRForm } from './components/PublicQRForm';
 import { TicketDetailModal } from './components/TicketDetailModal';
 import { SettingsModal } from './components/SettingsModal';
 import { MaintenanceService, DEFAULT_URGENCY_TAGS } from './services/maintenanceService';
-import { Ticket, RoomEnvironment, InAppNotification, UrgencyTag, UserProfile } from './types';
+import {
+  AppSection,
+  Ticket,
+  RoomEnvironment,
+  InAppNotification,
+  UrgencyTag,
+  UserProfile,
+} from './types';
 import { useAuth } from './contexts/AuthContext';
 
 export function App() {
   const { currentUser, isDemoMode, isLoadingAuth, signIn } = useAuth();
 
-  const [currentTab, setCurrentTab] = useState<AppTab>('kanban');
+  const [currentSection, setCurrentSection] = useState<AppSection>('kanban');
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [rooms, setRooms] = useState<RoomEnvironment[]>([]);
+  const [allRooms, setAllRooms] = useState<RoomEnvironment[]>([]);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [urgencyTags, setUrgencyTags] = useState<UrgencyTag[]>(DEFAULT_URGENCY_TAGS);
   const [teamProfiles, setTeamProfiles] = useState<UserProfile[]>([]);
@@ -35,7 +51,7 @@ export function App() {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  // Login (usado apenas quando Supabase Auth estiver configurado)
+  // Login (Supabase Auth)
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -43,10 +59,10 @@ export function App() {
   useEffect(() => {
     const unsubTickets = MaintenanceService.subscribeTickets(setTickets);
     const unsubRooms = MaintenanceService.subscribeRooms(setRooms);
+    const unsubAllRooms = MaintenanceService.subscribeAllRooms(setAllRooms);
     const unsubNotifs = MaintenanceService.subscribeNotifications(setNotifications);
-
-    MaintenanceService.getUrgencyTags().then(setUrgencyTags);
-    MaintenanceService.getTeamProfiles().then(setTeamProfiles);
+    const unsubTags = MaintenanceService.subscribeUrgencyTags(setUrgencyTags);
+    const unsubUsers = MaintenanceService.subscribeTeamProfiles(setTeamProfiles);
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -60,7 +76,10 @@ export function App() {
     return () => {
       unsubTickets();
       unsubRooms();
+      unsubAllRooms();
       unsubNotifs();
+      unsubTags();
+      unsubUsers();
     };
   }, []);
 
@@ -84,7 +103,7 @@ export function App() {
     }
   };
 
-  // Se acessado via QR Code, exibe página pública mobile-first sem exigir login
+  // Se acessado via QR Code, exibe página pública mobile-first sem login
   if (isQRView) {
     return (
       <PublicQRForm
@@ -95,7 +114,7 @@ export function App() {
     );
   }
 
-  // Se Supabase estiver ativo e não houver sessão, exige login para painel interno
+  // Tela de login quando Supabase Auth está configurado
   if (!isDemoMode && !isLoadingAuth && !currentUser) {
     return (
       <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] flex items-center justify-center p-4">
@@ -159,111 +178,141 @@ export function App() {
   const finalizados = tickets.filter((t) => t.status === 'finalizado').length;
   const hhtTotal = tickets.reduce((acc, t) => acc + (t.totalHHT || 0), 0);
 
+  const showQuickKpis = currentSection === 'kanban' || currentSection === 'tabela';
+
   return (
-    <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] text-[#0f172a] dark:text-[#F1F5F9] flex flex-col transition-colors">
-      <Navbar
-        currentTab={currentTab}
-        setCurrentTab={setCurrentTab}
-        onOpenNewQR={() => openQRPage()}
+    <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] text-[#0f172a] dark:text-[#F1F5F9] flex transition-colors">
+      {/* Barra Lateral (Drawer mobile / Sidebar colapsável desktop) */}
+      <Sidebar
+        currentSection={currentSection}
+        onSelectSection={setCurrentSection}
+        isOpen={sidebarOpen}
+        onCloseMobile={() => {
+          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+            setSidebarOpen(false);
+          }
+        }}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        notifications={notifications}
+        counts={{
+          osAtivas: totalAbertos,
+          rooms: rooms.length,
+          tags: urgencyTags.filter((t) => t.ativo !== false).length,
+          users: teamProfiles.filter((u) => u.ativo !== false).length,
+        }}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
-        {/* KPIs rápidos */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 print:hidden">
-          <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
-                O.S. Ativas
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono">{totalAbertos}</span>
-            </div>
-            <Activity className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-          </div>
+      {/* Área Principal */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <Navbar
+          currentSection={currentSection}
+          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+          onOpenNewQR={() => openQRPage()}
+          notifications={notifications}
+        />
 
-          <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
-                HHT Acumulada
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-[#004B8D] dark:text-sky-400">
-                {hhtTotal.toFixed(1)}h
-              </span>
-            </div>
-            <Clock className="w-6 h-6 text-[#004B8D] dark:text-sky-400" />
-          </div>
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+          {showQuickKpis && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 print:hidden">
+                <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
+                      O.S. Ativas
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black font-mono">{totalAbertos}</span>
+                  </div>
+                  <Activity className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+                </div>
 
-          <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
-                Aguard. Aprovação
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-purple-700 dark:text-purple-400">
-                {aguardandoAprovacao}
-              </span>
-            </div>
-            <AlertTriangle className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-          </div>
+                <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
+                      HHT Acumulada
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black font-mono text-[#004B8D] dark:text-sky-400">
+                      {hhtTotal.toFixed(1)}h
+                    </span>
+                  </div>
+                  <Clock className="w-6 h-6 text-[#004B8D] dark:text-sky-400" />
+                </div>
 
-          <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
-                Aprovadas
-              </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
-                {finalizados}
-              </span>
-            </div>
-            <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-          </div>
-        </div>
+                <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
+                      Aguard. Aprovação
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black font-mono text-purple-700 dark:text-purple-400">
+                      {aguardandoAprovacao}
+                    </span>
+                  </div>
+                  <AlertTriangle className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                </div>
 
-        {/* Barra de status do banco */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs print:hidden">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 font-semibold">
-            <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#4b5563] dark:text-slate-400 uppercase block">
+                      Aprovadas
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
+                      {finalizados}
+                    </span>
+                  </div>
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs print:hidden">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 font-semibold">
+                  <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    {MaintenanceService.isUsingSupabase
+                      ? 'Supabase conectado (Tempo Real)'
+                      : 'Modo Demonstração Local'}
+                  </span>
+                </span>
+                <span className="text-[#4b5563] dark:text-slate-400 font-medium">
+                  Perfil: <strong>{currentUser?.nome}</strong> ({currentUser?.role})
+                </span>
+              </div>
+            </>
+          )}
+
+          {currentSection === 'kanban' && (
+            <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="kanban" />
+          )}
+          {currentSection === 'tabela' && (
+            <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="tabela" />
+          )}
+          {currentSection === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
+          {currentSection === 'qrcodes' && (
+            <QRCodeCenter rooms={rooms} onOpenQRPageForRoom={openQRPage} />
+          )}
+          {currentSection === 'ambientes' && (
+            <EnvironmentsCrud rooms={allRooms} onOpenQRPageForRoom={openQRPage} />
+          )}
+          {currentSection === 'etiquetas' && <UrgencyTagsCrud tags={urgencyTags} />}
+          {currentSection === 'usuarios' && <UsersCrud users={teamProfiles} />}
+        </main>
+
+        <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3 px-6 text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1">
             <span>
-              {MaintenanceService.isUsingSupabase
-                ? 'Supabase conectado (Tempo Real)'
-                : 'Modo Demonstração Local (configure VITE_SUPABASE_URL no .env para conectar)'}
+              <strong>SIG-Manu v2.1</strong> • Escola SENAI de Ourinhos (Norma FR.7.94-36)
             </span>
-          </span>
-          <span className="text-[#4b5563] dark:text-slate-400 font-medium">
-            Perfil ativo: <strong>{currentUser?.nome}</strong> ({currentUser?.role})
-          </span>
-        </div>
-
-        {currentTab === 'kanban' && (
-          <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="kanban" />
-        )}
-        {currentTab === 'tabela' && (
-          <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="tabela" />
-        )}
-        {currentTab === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
-        {currentTab === 'qrcodes' && (
-          <RoomQRManager rooms={rooms} onOpenQRPageForRoom={openQRPage} />
-        )}
-      </main>
+            <span>PSI v.05 & LGPD • Supabase Ready</span>
+          </div>
+        </footer>
+      </div>
 
       <TicketDetailModal
         isOpen={Boolean(selectedTicket)}
         ticket={selectedTicket}
         onClose={() => setSelectedTicket(null)}
-        teamProfiles={teamProfiles}
-        urgencyTags={urgencyTags}
+        teamProfiles={teamProfiles.filter((u) => u.ativo !== false)}
+        urgencyTags={urgencyTags.filter((t) => t.ativo !== false)}
       />
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
-
-      <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3.5 text-center text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-1">
-          <span>
-            <strong>SIG-Manu v2.0</strong> • Escola SENAI de Ourinhos (Norma FR.7.94-36)
-          </span>
-          <span>Conformidade PSI v.05 & LGPD • Supabase Ready</span>
-        </div>
-      </footer>
     </div>
   );
 }
