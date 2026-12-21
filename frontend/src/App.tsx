@@ -18,6 +18,7 @@ import { UrgencyTagsCrud } from './components/UrgencyTagsCrud';
 import { UsersCrud } from './components/UsersCrud';
 import { RolesCrud } from './components/RolesCrud';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { ExecutedServicesReport } from './components/ExecutedServicesReport';
 import { PublicQRForm } from './components/PublicQRForm';
 import { TicketDetailModal } from './components/TicketDetailModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -240,6 +241,9 @@ export function App() {
   const aguardandoAprovacao = tickets.filter((t) => t.status === 'aguardando_aprovacao').length;
   const finalizados = tickets.filter((t) => t.status === 'finalizado').length;
   const hhtTotal = tickets.reduce((acc, t) => acc + (t.totalHHT || 0), 0);
+  const conferenciaCount = tickets.filter(
+    (t) => t.status === 'aguardando_aprovacao' || t.status === 'finalizado'
+  ).length;
   const minhasOsCount = tickets.filter(
     (t) =>
       t.status !== 'finalizado' &&
@@ -269,6 +273,7 @@ export function App() {
         counts={{
           osAtivas: totalAbertos,
           minhasOs: minhasOsCount,
+          conferencia: conferenciaCount,
           rooms: rooms.length,
           tags: urgencyTags.filter((t) => t.ativo !== false).length,
           users: teamProfiles.filter((u) => u.ativo !== false).length,
@@ -359,6 +364,9 @@ export function App() {
           )}
           {currentSection === 'tabela' && (
             <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="tabela" />
+          )}
+          {currentSection === 'conferencia' && (
+            <ExecutedServicesReport tickets={tickets} onSelectTicket={setSelectedTicket} />
           )}
           {currentSection === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
           {currentSection === 'limpeza_painel' && (

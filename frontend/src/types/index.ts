@@ -10,6 +10,7 @@ export type AppSection =
   | 'kanban'
   | 'tabela'
   | 'minhas_os'
+  | 'conferencia'
   | 'indicadores'
   | 'limpeza_painel'
   | 'limpeza_dash'

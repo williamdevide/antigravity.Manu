@@ -4,6 +4,7 @@ import {
   Table,
   Smartphone,
   BarChart3,
+  FileCheck2,
   Sparkles,
   QrCode,
   Building2,
@@ -28,6 +29,7 @@ interface SidebarProps {
   counts: {
     osAtivas: number;
     minhasOs: number;
+    conferencia: number;
     rooms: number;
     tags: number;
     users: number;
@@ -78,7 +80,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       title: 'Análise',
-      items: [{ id: 'indicadores', label: 'Indicadores & HHT', Icon: BarChart3, show: canViewAnalytics }],
+      items: [
+        { id: 'conferencia', label: 'Conferência de Serviços', Icon: FileCheck2, badge: counts.conferencia, show: canViewAnalytics },
+        { id: 'indicadores', label: 'Indicadores & HHT', Icon: BarChart3, show: canViewAnalytics },
+      ],
     },
     {
       title: 'QR Codes',

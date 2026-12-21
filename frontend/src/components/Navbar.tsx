@@ -22,6 +22,7 @@ const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = 
   kanban: { title: 'Quadro Kanban', subtitle: 'Gestão visual do fluxo de Ordens de Serviço' },
   tabela: { title: 'Visão Tabela', subtitle: 'Consulta rápida e filtros detalhados' },
   minhas_os: { title: 'Minhas O.S. (Mobile)', subtitle: 'Atendimentos designados em tempo real' },
+  conferencia: { title: 'Conferência de Serviços', subtitle: 'Relatório FR.7.94-36 com histórico e fotos Antes × Depois' },
   indicadores: { title: 'Indicadores & HHT', subtitle: 'Métricas de atendimento e hora-homem trabalhada' },
   limpeza_painel: { title: 'Registrar Limpeza', subtitle: 'Início, término e cancelamento via QR Code' },
   limpeza_dash: { title: 'Painel de Limpezas', subtitle: 'Limpezas por ambiente, profissional e tempo médio' },
