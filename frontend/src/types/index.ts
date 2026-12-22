@@ -226,6 +226,9 @@ export interface Ticket {
     dataConclusao?: string;
     relatoTecnico?: string;
     fotosConclusao?: string[];
+    emAndamentoDesde?: string;
+    iniciadoPorUid?: string;
+    iniciadoPorNome?: string;
   };
 
   // Avaliação e Aprovação final do Supervisor
@@ -251,6 +254,18 @@ export interface Ticket {
 
   criadoEm: string;
   atualizadoEm: string;
+}
+
+export interface EmailDispatchLog {
+  id: string;
+  serviceOrderId?: string;
+  evento: string;
+  destinatarios: string[];
+  assunto: string;
+  status: 'sent' | 'awaiting_provider' | 'error';
+  provider?: string;
+  detalhe?: string;
+  criadoEm: string;
 }
 
 export interface NotificationSettings {

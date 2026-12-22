@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Table,
@@ -14,18 +14,26 @@ import {
   Settings,
   LogOut,
   X,
+  ChevronDown,
+  PlusCircle,
+  Download,
   Wrench,
+  FolderCog,
 } from 'lucide-react';
 import { AppSection, RoleDefinition } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { MamutLogo } from './MamutLogo';
 
 interface SidebarProps {
   currentSection: AppSection;
   onSelectSection: (section: AppSection) => void;
+  onOpenNewOS: () => void;
   isOpen: boolean;
   onCloseMobile: () => void;
   onOpenSettings: () => void;
   roleDefinitions: RoleDefinition[];
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
   counts: {
     osAtivas: number;
     minhasOs: number;
@@ -37,17 +45,57 @@ interface SidebarProps {
   };
 }
 
+interface MenuItem {
+  id: string;
+  section?: AppSection;
+  label: string;
+  Icon: any;
+  badge?: number;
+  show: boolean;
+  onClick?: () => void;
+}
+
+interface MenuArea {
+  id: string;
+  title: string;
+  Icon: any;
+  items: MenuItem[];
+}
+
+const EXPANDED_KEY = 'sigmanut_sidebar_areas';
+
 export const Sidebar: React.FC<SidebarProps> = ({
   currentSection,
   onSelectSection,
+  onOpenNewOS,
   isOpen,
   onCloseMobile,
   onOpenSettings,
   roleDefinitions,
+  canInstallPwa = false,
+  onInstallPwa,
   counts,
 }) => {
   const { currentUser, currentRole, isAdmin, isLimpeza, isAuxiliar, canViewAnalytics, signOut } =
     useAuth();
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(EXPANDED_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch {
+        // ignora
+      }
+    }
+    return {
+      manutencao: true,
+      limpeza: true,
+      relatorios: false,
+      qrcodes: false,
+      cadastros: false,
+    };
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -57,53 +105,177 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onCloseMobile]);
 
-  const currentRoleDef = roleDefinitions.find((r) => r.code === currentRole);
-
-  const groups: Array<{
-    title: string;
-    items: Array<{ id: AppSection; label: string; Icon: any; badge?: number; show: boolean }>;
-  }> = [
+  const areas: MenuArea[] = [
     {
-      title: 'Operação',
+      id: 'manutencao',
+      title: 'Manutenção',
+      Icon: Wrench,
       items: [
-        { id: 'minhas_os', label: 'Minhas O.S. (Mobile)', Icon: Smartphone, badge: counts.minhasOs, show: isAuxiliar || isAdmin },
-        { id: 'kanban', label: 'Quadro Kanban', Icon: LayoutDashboard, badge: counts.osAtivas, show: !isLimpeza },
-        { id: 'tabela', label: 'Visão Tabela', Icon: Table, show: !isLimpeza },
+        {
+          id: 'minhas_os',
+          section: 'minhas_os',
+          label: 'Minhas O.S. (Direto)',
+          Icon: Smartphone,
+          badge: counts.minhasOs,
+          show: isAuxiliar || isAdmin || canViewAnalytics,
+        },
+        {
+          id: 'kanban',
+          section: 'kanban',
+          label: 'Quadro Kanban',
+          Icon: LayoutDashboard,
+          badge: counts.osAtivas,
+          show: !isLimpeza,
+        },
+        {
+          id: 'tabela',
+          section: 'tabela',
+          label: 'Visão Tabela',
+          Icon: Table,
+          show: !isLimpeza,
+        },
+        {
+          id: 'abrir_os',
+          label: 'Abrir Nova O.S.',
+          Icon: PlusCircle,
+          show: true,
+          onClick: () => {
+            onOpenNewOS();
+            onCloseMobile();
+          },
+        },
       ],
     },
     {
+      id: 'limpeza',
       title: 'Limpeza',
+      Icon: Sparkles,
       items: [
-        { id: 'limpeza_painel', label: 'Registrar Limpeza', Icon: Sparkles, badge: counts.limpezasAtivas, show: isLimpeza || isAdmin },
-        { id: 'limpeza_dash', label: 'Painel de Limpezas', Icon: BarChart3, show: canViewAnalytics },
+        {
+          id: 'limpeza_painel',
+          section: 'limpeza_painel',
+          label: 'Atendimento de Limpeza',
+          Icon: Sparkles,
+          badge: counts.limpezasAtivas,
+          show: isLimpeza || isAdmin,
+        },
+        {
+          id: 'limpeza_dash',
+          section: 'limpeza_dash',
+          label: 'Painel de Limpezas',
+          Icon: BarChart3,
+          show: canViewAnalytics,
+        },
       ],
     },
     {
-      title: 'Análise',
+      id: 'relatorios',
+      title: 'Relatórios & BI',
+      Icon: BarChart3,
       items: [
-        { id: 'conferencia', label: 'Conferência de Serviços', Icon: FileCheck2, badge: counts.conferencia, show: canViewAnalytics },
-        { id: 'indicadores', label: 'Indicadores & HHT', Icon: BarChart3, show: canViewAnalytics },
+        {
+          id: 'conferencia',
+          section: 'conferencia',
+          label: 'Conferência de Serviços',
+          Icon: FileCheck2,
+          badge: counts.conferencia,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'indicadores',
+          section: 'indicadores',
+          label: 'Indicadores & HHT',
+          Icon: BarChart3,
+          show: canViewAnalytics,
+        },
       ],
     },
     {
+      id: 'qrcodes',
       title: 'QR Codes',
-      items: [{ id: 'qrcodes', label: 'Central de QR Codes', Icon: QrCode, badge: counts.rooms, show: !isLimpeza && !isAuxiliar }],
+      Icon: QrCode,
+      items: [
+        {
+          id: 'qrcodes',
+          section: 'qrcodes',
+          label: 'Central de QR Codes',
+          Icon: QrCode,
+          badge: counts.rooms,
+          show: !isLimpeza && !isAuxiliar,
+        },
+      ],
     },
     {
-      title: 'Cadastros',
+      id: 'cadastros',
+      title: 'Cadastros & Sistema',
+      Icon: FolderCog,
       items: [
-        { id: 'ambientes', label: 'Ambientes & Salas', Icon: Building2, badge: counts.rooms, show: canViewAnalytics },
-        { id: 'etiquetas', label: 'Grau de Necessidade', Icon: Tags, badge: counts.tags, show: canViewAnalytics },
-        { id: 'usuarios', label: isAuxiliar || isLimpeza ? 'Meu Perfil' : 'Usuários', Icon: Users, badge: isAuxiliar || isLimpeza ? undefined : counts.users, show: true },
-        { id: 'cargos', label: 'Níveis de Acesso', Icon: ShieldCheck, show: isAdmin },
+        {
+          id: 'ambientes',
+          section: 'ambientes',
+          label: 'Ambientes & Salas',
+          Icon: Building2,
+          badge: counts.rooms,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'etiquetas',
+          section: 'etiquetas',
+          label: 'Grau de Necessidade',
+          Icon: Tags,
+          badge: counts.tags,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'usuarios',
+          section: 'usuarios',
+          label: isAuxiliar || isLimpeza ? 'Meu Perfil' : 'Usuários',
+          Icon: Users,
+          badge: isAuxiliar || isLimpeza ? undefined : counts.users,
+          show: true,
+        },
+        {
+          id: 'cargos',
+          section: 'cargos',
+          label: 'Níveis de Acesso',
+          Icon: ShieldCheck,
+          show: isAdmin,
+        },
+        {
+          id: 'config_notif',
+          label: 'Notificações & E-mail',
+          Icon: Settings,
+          show: canViewAnalytics,
+          onClick: () => {
+            onOpenSettings();
+            onCloseMobile();
+          },
+        },
       ],
     },
   ];
 
-  const handleSelect = (id: AppSection) => {
-    onSelectSection(id);
-    onCloseMobile();
+  // Auto-expande a área da seção ativa
+  useEffect(() => {
+    const activeArea = areas.find((a) => a.items.some((i) => i.section === currentSection));
+    if (activeArea && !expanded[activeArea.id]) {
+      setExpanded((prev) => ({ ...prev, [activeArea.id]: true }));
+    }
+  }, [currentSection]);
+
+  const toggleArea = (id: string) => {
+    setExpanded((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem(EXPANDED_KEY, JSON.stringify(next));
+      } catch {
+        // ignora
+      }
+      return next;
+    });
   };
+
+  const currentRoleDef = roleDefinitions.find((r) => r.code === currentRole);
 
   return (
     <>
@@ -119,83 +291,128 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-label="Menu lateral do sistema"
         className={`fixed lg:sticky top-0 left-0 z-50 lg:z-30 h-screen bg-white dark:bg-[#0F172A] border-r border-[#d8d9e0] dark:border-slate-800 flex flex-col transition-all duration-200 ease-out print:hidden shrink-0 ${
           isOpen
-            ? 'w-64 translate-x-0'
-            : 'w-64 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden lg:border-r-0'
+            ? 'w-72 translate-x-0'
+            : 'w-72 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden lg:border-r-0'
         }`}
       >
+        {/* Cabeçalho com Logo Mamute + SIG-Manut */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-[#d8d9e0] dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#b01020] flex items-center justify-center text-white shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="font-black text-base tracking-tight leading-none truncate">
-                SIG<span className="text-[#b01020] dark:text-red-400">Manu</span>
-                <span className="ml-1.5 text-[10px] font-mono font-bold text-[#4b5563] dark:text-slate-400">
-                  v2.2
-                </span>
-              </div>
-              <div className="text-[11px] text-[#4b5563] dark:text-slate-400 truncate mt-0.5">
-                SENAI Ourinhos • 7.94
-              </div>
-            </div>
-          </div>
-
+          <MamutLogo size="sm" showText showSubtitle version="v3.0" />
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Fechar menu lateral"
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {groups.map((group) => {
-            const visibleItems = group.items.filter((i) => i.show);
+        {/* Áreas com sub-menus expansíveis */}
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
+          {areas.map((area) => {
+            const visibleItems = area.items.filter((i) => i.show);
             if (visibleItems.length === 0) return null;
+
+            const isAreaOpen = Boolean(expanded[area.id]);
+            const hasActive = visibleItems.some((i) => i.section === currentSection);
+            const areaBadge = visibleItems.reduce((acc, i) => acc + (i.badge || 0), 0);
+            const AreaIcon = area.Icon;
+
             return (
-              <div key={group.title} className="space-y-1">
-                <div className="px-2.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4b5563] dark:text-slate-500">
-                  {group.title}
-                </div>
-                {visibleItems.map(({ id, label, Icon, badge }) => {
-                  const active = currentSection === id;
-                  return (
-                    <button
-                      type="button"
-                      key={id}
-                      onClick={() => handleSelect(id)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[40px] ${
-                        active
-                          ? 'bg-[#b01020] text-white shadow-xs'
-                          : 'text-[#374151] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[#0f172a] dark:hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{label}</span>
+              <div key={area.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleArea(area.id)}
+                  aria-expanded={isAreaOpen}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                    hasActive && !isAreaOpen
+                      ? 'bg-[#b01020]/10 text-[#b01020] dark:text-red-400'
+                      : 'text-[#374151] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <AreaIcon className="w-4 h-4 shrink-0 text-[#b01020] dark:text-red-400" />
+                    <span className="truncate uppercase tracking-wider text-[11px]">
+                      {area.title}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {!isAreaOpen && areaBadge > 0 && (
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[#4b5563] dark:text-slate-300">
+                        {areaBadge}
                       </span>
-                      {typeof badge === 'number' && badge > 0 && (
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                    )}
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        isAreaOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isAreaOpen && (
+                  <div className="pl-3 ml-2 border-l-2 border-slate-200 dark:border-slate-700/80 space-y-0.5">
+                    {visibleItems.map(({ id, section, label, Icon, badge, onClick }) => {
+                      const active = section !== undefined && currentSection === section;
+                      return (
+                        <button
+                          type="button"
+                          key={id}
+                          onClick={() => {
+                            if (onClick) {
+                              onClick();
+                            } else if (section) {
+                              onSelectSection(section);
+                              onCloseMobile();
+                            }
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[38px] ${
                             active
-                              ? 'bg-white/20 text-white'
-                              : 'bg-slate-100 dark:bg-slate-800 text-[#4b5563] dark:text-slate-400'
+                              ? 'bg-[#b01020] text-white shadow-xs'
+                              : 'text-[#374151] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[#0f172a] dark:hover:text-white'
                           }`}
                         >
-                          {badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          {typeof badge === 'number' && badge > 0 && (
+                            <span
+                              className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-[#4b5563] dark:text-slate-400'
+                              }`}
+                            >
+                              {badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}
+
+          {canInstallPwa && onInstallPwa && (
+            <button
+              type="button"
+              onClick={() => {
+                onInstallPwa();
+                onCloseMobile();
+              }}
+              className="w-full mt-2 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white text-xs font-extrabold cursor-pointer shadow-xs"
+            >
+              <Download className="w-4 h-4" />
+              <span>Instalar Aplicativo</span>
+            </button>
+          )}
         </nav>
 
+        {/* Rodapé do usuário */}
         <div className="p-3 border-t border-[#d8d9e0] dark:border-slate-800 space-y-2 shrink-0">
           <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#d8d9e0] dark:border-slate-700/70">
             <div className="text-xs font-bold truncate">{currentUser?.nome || 'Usuário'}</div>
@@ -210,38 +427,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            {canViewAnalytics ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenSettings();
-                  onCloseMobile();
-                }}
-                className="flex items-center justify-center gap-1.5 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>Config</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleSelect('usuarios')}
-                className="flex items-center justify-center gap-1.5 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Perfil</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-[#b01020] dark:text-red-400 text-[11px] font-bold hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sair</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-[#b01020] dark:text-red-400 text-[11px] font-bold hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair do Sistema</span>
+          </button>
         </div>
       </aside>
     </>

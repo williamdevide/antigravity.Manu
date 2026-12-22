@@ -1,6 +1,24 @@
-# Changelog — SIG-Manu (SENAI Ourinhos 7.94)
+# Changelog — SIG-Manut (SENAI Ourinhos 7.94)
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
+
+## [3.0.0] - 2026-12-22
+
+### Added
+- **Rebranding completo para `SIG-Manut`** (*Sistema Interno de Gestão - Manutenção*) com **logo oficial de Mamute em perfil** (trocadilho *Manut ↔ Mamute*) gerado em estilo emblema industrial SENAI (`#b01020` / branco / `#0f172a`), ícone SVG vetorial e pacote completo de ícones PWA (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `badge-72.png`).
+- **Splash Screen na abertura** (`SplashScreen.tsx`): logo Mamute, nome e versão `v3.0.0`, linha de tradução, marca **SENAI** + Escola SENAI de Ourinhos (Unidade `7.94`), barra de carregamento e usuário logado.
+- **Tela de Login institucional vendável** (princípios éticos `wdk-psicologia-marketing`: proposta clara, benefícios diretos, 1 CTA principal).
+- **Fluxo direto e visual do Oficial (`OfficialExecutionView.tsx` + `AuxiliarMobileView.tsx`):** abrir serviço com 1 toque, **Iniciar Serviço Agora** com cronômetro real (`execucao_iniciada_em`), pausar para peça contabilizando HHT, **Finalizar Serviço** (exigindo foto(s) + descrição do realizado) voltando automaticamente para a tela principal, e **Reabrir** se necessário.
+- **Fluxo reestruturado do Supervisor (`TicketDetailModal.tsx`):** stepper visual de 3 etapas (**Triagem → Execução → Aprovação Antes × Depois**) abrindo automaticamente na etapa correspondente ao status da O.S.
+- **Menu hambúrguer com áreas e sub-menus expansíveis** (`Sidebar.tsx`): **Manutenção**, **Limpeza**, **Relatórios & BI**, **QR Codes** e **Cadastros & Sistema**, com persistência de estado e ação `Abrir Nova O.S.` disponível para todos os perfis.
+- **Limpeza com escolha direta:** profissionais de limpeza podem alternar entre **Atendimento de Limpeza** e **Abrir O.S. Manutenção** (já pré-preenchida com nome, NIF e e-mail).
+- **PWA Instalável + Alertas Push em segundo plano:** `manifest.webmanifest`, Service Worker (`sw.js`), convite automático de instalação no celular (`PwaInstallPrompt.tsx`), som duplo + vibração + piscar título (`notificationAlert.ts`), Web Push VAPID (`usePushNotifications.ts` + Edge Function `send-web-push`) e envio de e-mail via Supabase Edge Function (`send-os-email`).
+- Migration `supabase/migrations/006_execution_timer_push_email.sql` (`execucao_iniciada_em`, `push_subscriptions`, `system_push_config`, `email_dispatch_logs` e RPC `get_vapid_public_key`).
+
+### Changed
+- `SettingsModal.tsx` migrado de `localhost:3001` para o motor **Supabase Edge Function (`send-os-email`)** + status/teste de **Web Push** + histórico recente de disparos de e-mail.
+- `vercel.json` atualizado com headers `no-cache` para `/sw.js`, MIME `application/manifest+json` e rewrite excluindo arquivos estáticos do PWA.
+- Versão atualizada para `3.0.0` em `frontend/package.json` e na interface.
 
 ## [2.2.0] - 2026-12-21
 

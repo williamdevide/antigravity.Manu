@@ -19,7 +19,7 @@ app.use(express.json({ limit: '2mb' }));
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'online',
-    service: 'SIG-Manu v2.0 Notification Engine',
+    service: 'SIG-Manut v3.0 Notification Engine',
     timestamp: new Date().toISOString(),
   });
 });
@@ -43,7 +43,7 @@ app.post('/api/notify/ticket-opened', async (req: Request, res: Response) => {
       detalhes: resultado,
     });
   } catch (error: any) {
-    console.error('[SIG-Manu Backend] Erro ao notificar abertura:', error);
+    console.error('[SIG-Manut Backend] Erro ao notificar abertura:', error);
     return res.status(500).json({
       success: false,
       error: error.message || 'Erro interno no servidor de envio.',
@@ -70,7 +70,7 @@ app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => 
       detalhes: resultado,
     });
   } catch (error: any) {
-    console.error('[SIG-Manu Backend] Erro ao processar notificação de conclusão:', error);
+    console.error('[SIG-Manut Backend] Erro ao processar notificação de conclusão:', error);
     return res.status(500).json({
       success: false,
       error: error.message || 'Erro interno no servidor de envio.',
@@ -79,5 +79,5 @@ app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => 
 });
 
 app.listen(port, () => {
-  console.log(`[SIG-Manu Backend] Servidor rodando na porta ${port}`);
+  console.log(`[SIG-Manut Backend] Servidor rodando na porta ${port}`);
 });

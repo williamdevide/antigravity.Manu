@@ -7,6 +7,7 @@ import {
   MapPin,
   Clock,
   AlertCircle,
+  Wrench,
 } from 'lucide-react';
 import { CleaningLog, RoomEnvironment } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
@@ -138,6 +139,26 @@ export const CleaningMobileView: React.FC<CleaningMobileViewProps> = ({
 
   return (
     <div className="max-w-xl mx-auto space-y-4">
+      {/* Escolha direta: Atendimento de Limpeza ou Abrir O.S. de Manutenção */}
+      {onOpenMaintenanceQR && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="p-3.5 rounded-2xl bg-cyan-700 text-white border border-cyan-700 shadow-xs flex flex-col items-center gap-1 text-center">
+            <Sparkles className="w-5 h-5" />
+            <span className="text-xs font-extrabold leading-tight">Atendimento de Limpeza</span>
+            <span className="text-[10px] text-cyan-100">Registrar início e fim</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenMaintenanceQR(selectedRoom?.codigo)}
+            className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] hover:border-[#b01020] border-2 border-[#b01020]/40 text-[#b01020] dark:text-red-400 shadow-xs flex flex-col items-center gap-1 text-center cursor-pointer transition-all active:scale-[0.98]"
+          >
+            <Wrench className="w-5 h-5" />
+            <span className="text-xs font-extrabold leading-tight">Abrir O.S. Manutenção</span>
+            <span className="text-[10px] text-[#4b5563] dark:text-slate-400">Relatar problema c/ foto</span>
+          </button>
+        </div>
+      )}
+
       <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -151,15 +172,6 @@ export const CleaningMobileView: React.FC<CleaningMobileViewProps> = ({
               </p>
             </div>
           </div>
-          {onOpenMaintenanceQR && selectedRoom && (
-            <button
-              type="button"
-              onClick={() => onOpenMaintenanceQR(selectedRoom.codigo)}
-              className="text-[11px] font-bold text-[#b01020] dark:text-red-400 hover:underline cursor-pointer"
-            >
-              Abrir O.S.?
-            </button>
-          )}
         </div>
 
         {/* Ambiente */}

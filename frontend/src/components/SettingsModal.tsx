@@ -1,36 +1,63 @@
 import React, { useState, useEffect } from 'react';
-import { X, Mail, Plus, Trash2, Server, RefreshCw } from 'lucide-react';
+import {
+  X,
+  Mail,
+  Plus,
+  Trash2,
+  Bell,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  RefreshCw,
+} from 'lucide-react';
 import { MaintenanceService } from '../services/maintenanceService';
-import { NotificationSettings } from '../types';
+import { EmailDispatchLog, NotificationSettings } from '../types';
+import { useAuth } from '../contexts/AuthContext';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  pushState?: {
+    supported: boolean;
+    permission: NotificationPermission;
+    isSubscribed: boolean;
+    busy: boolean;
+    onEnable: () => Promise<boolean>;
+    onTest: () => Promise<void>;
+  };
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, pushState }) => {
+  const { currentUser } = useAuth();
   const [settings, setSettings] = useState<NotificationSettings>(MaintenanceService.getSettings());
   const [novoEmailGestao, setNovoEmailGestao] = useState('');
   const [novoEmailSup, setNovoEmailSup] = useState('');
-  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [emailLogs, setEmailLogs] = useState<EmailDispatchLog[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testResult, setTestResult] = useState<{ status: string; message: string } | null>(null);
+
+  const loadData = async () => {
+    setLoadingLogs(true);
+    try {
+      const [remote, logs] = await Promise.all([
+        MaintenanceService.loadSettingsFromSupabase(),
+        MaintenanceService.getEmailDispatchLogs(),
+      ]);
+      setSettings(remote);
+      setEmailLogs(logs);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
-      setSettings(MaintenanceService.getSettings());
-      checkBackend();
+      setTestResult(null);
+      loadData();
     }
   }, [isOpen]);
-
-  const checkBackend = async () => {
-    setBackendStatus('checking');
-    try {
-      const apiBase = import.meta.env.VITE_API_URL?.trim() || 'http://localhost:3001';
-      const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/health`);
-      setBackendStatus(res.ok ? 'online' : 'offline');
-    } catch {
-      setBackendStatus('offline');
-    }
-  };
 
   if (!isOpen) return null;
 
@@ -39,7 +66,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     MaintenanceService.saveSettings(next);
   };
 
-  const addEmail = (field: 'emailsGestao' | 'emailsSupervisores', value: string, clear: () => void) => {
+  const addEmail = (
+    field: 'emailsGestao' | 'emailsSupervisores',
+    value: string,
+    clear: () => void,
+  ) => {
     const email = value.trim().toLowerCase();
     if (!email || !email.includes('@') || settings[field].includes(email)) return;
     update({ ...settings, [field]: [...settings[field], email] });
@@ -50,47 +81,131 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     update({ ...settings, [field]: settings[field].filter((e) => e !== email) });
   };
 
+  const handleTestEmail = async () => {
+    setTestingEmail(true);
+    setTestResult(null);
+    try {
+      const res = await MaintenanceService.sendTestEmail(currentUser?.email);
+      setTestResult({ status: res.status, message: res.message });
+      await loadData();
+    } finally {
+      setTestingEmail(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-[#d8d9e0] dark:border-slate-800 overflow-hidden my-4">
+      <div className="relative w-full max-w-2xl bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-[#d8d9e0] dark:border-slate-800 overflow-hidden my-4">
         <div className="bg-[#0f172a] px-6 py-4 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Mail className="w-5 h-5 text-red-400" />
-            <h3 className="font-bold text-base">Configurações de Notificações</h3>
+            <h3 className="font-bold text-base">Notificações Push & E-mail (SIG-Manut)</h3>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar" className="p-1 text-slate-300 hover:text-white cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="p-1 text-slate-300 hover:text-white cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5 text-xs sm:text-sm max-h-[75vh] overflow-y-auto">
-          {/* Status Backend */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-[#d8d9e0] dark:border-slate-700 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Server className="w-4 h-4 text-[#004B8D] dark:text-sky-400" />
-              <div>
-                <div className="font-bold text-xs">API de E-mails (Nodemailer)</div>
-                <div className="text-[11px] text-[#4b5563] dark:text-slate-400">
-                  Dispara avisos na abertura e na aprovação final
+        <div className="p-5 sm:p-6 space-y-5 text-xs sm:text-sm max-h-[76vh] overflow-y-auto">
+          {/* Web Push no dispositivo atual */}
+          {pushState && (
+            <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <Bell className="w-5 h-5 text-[#004B8D] dark:text-sky-400" />
+                  <div>
+                    <div className="font-extrabold text-xs sm:text-sm">
+                      Alertas no Celular / Navegador (Push em 2º plano)
+                    </div>
+                    <div className="text-[11px] text-[#4b5563] dark:text-slate-400">
+                      Som de notificação, vibração e destaque mesmo com o app fechado.
+                    </div>
+                  </div>
                 </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                    pushState.isSubscribed
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      : pushState.permission === 'denied'
+                      ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  }`}
+                >
+                  {pushState.isSubscribed
+                    ? 'Ativo neste aparelho'
+                    : pushState.permission === 'denied'
+                    ? 'Bloqueado'
+                    : 'Não ativado'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {pushState.supported && pushState.permission !== 'granted' && (
+                  <button
+                    type="button"
+                    disabled={pushState.busy}
+                    onClick={pushState.onEnable}
+                    className="px-4 py-2 rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white text-xs font-bold cursor-pointer"
+                  >
+                    {pushState.busy ? 'Ativando...' : 'Ativar Notificações Push'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={pushState.onTest}
+                  className="px-4 py-2 rounded-xl border border-[#004B8D] text-[#004B8D] dark:text-sky-400 text-xs font-bold cursor-pointer"
+                >
+                  Testar Som & Alerta
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                  backendStatus === 'online'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                    : backendStatus === 'checking'
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
-                }`}
+          )}
+
+          {/* Motor de E-mail: Supabase Edge Function */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-[#d8d9e0] dark:border-slate-700 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div className="font-extrabold text-xs sm:text-sm">
+                  Envio de E-mails (Supabase Edge Function: send-os-email)
+                </div>
+                <div className="text-[11px] text-[#4b5563] dark:text-slate-400">
+                  Dispara avisos para Supervisão, Gestão e Solicitante na abertura, conclusão e aprovação.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={testingEmail}
+                onClick={handleTestEmail}
+                className="px-3.5 py-2 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                {backendStatus === 'online' ? 'Online' : backendStatus === 'checking' ? 'Testando...' : 'Offline'}
-              </span>
-              <button type="button" onClick={checkBackend} aria-label="Revalidar backend" className="cursor-pointer">
-                <RefreshCw className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5" />
+                <span>{testingEmail ? 'Testando...' : 'Enviar E-mail de Teste'}</span>
               </button>
             </div>
+
+            {testResult && (
+              <div
+                className={`p-2.5 rounded-xl text-xs font-semibold flex items-start gap-2 ${
+                  testResult.status === 'sent'
+                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : testResult.status === 'awaiting_provider'
+                    ? 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
+                    : 'bg-red-50 text-[#b01020] dark:bg-red-950/40 dark:text-red-300'
+                }`}
+              >
+                {testResult.status === 'sent' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <span>{testResult.message}</span>
+              </div>
+            )}
           </div>
 
           {/* Supervisores */}
@@ -103,7 +218,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 type="email"
                 value={novoEmailSup}
                 onChange={(e) => setNovoEmailSup(e.target.value)}
-                placeholder="manutencao.ourinhos@sp.senai.br"
+                placeholder="luis.andre@sp.senai.br"
                 className="flex-1 p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
               <button
@@ -117,9 +232,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </div>
             <div className="space-y-1">
               {settings.emailsSupervisores.map((email) => (
-                <div key={email} className="p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 flex justify-between items-center text-xs">
+                <div
+                  key={email}
+                  className="p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 flex justify-between items-center text-xs"
+                >
                   <span>{email}</span>
-                  <button type="button" onClick={() => removeEmail('emailsSupervisores', email)} className="text-slate-400 hover:text-red-600 cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => removeEmail('emailsSupervisores', email)}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer"
+                  >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -151,9 +273,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </div>
             <div className="space-y-1">
               {settings.emailsGestao.map((email) => (
-                <div key={email} className="p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 flex justify-between items-center text-xs">
+                <div
+                  key={email}
+                  className="p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 flex justify-between items-center text-xs"
+                >
                   <span>{email}</span>
-                  <button type="button" onClick={() => removeEmail('emailsGestao', email)} className="text-slate-400 hover:text-red-600 cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => removeEmail('emailsGestao', email)}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer"
+                  >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -169,7 +298,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 checked={settings.enviarNaAbertura}
                 onChange={() => update({ ...settings, enviarNaAbertura: !settings.enviarNaAbertura })}
               />
-              <span className="font-semibold">Notificar Supervisão e Gestão quando uma O.S. for aberta via QR Code</span>
+              <span className="font-semibold">
+                Notificar Supervisão e Gestão quando uma O.S. for aberta via QR Code
+              </span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -177,8 +308,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 checked={settings.enviarAoFinalizar}
                 onChange={() => update({ ...settings, enviarAoFinalizar: !settings.enviarAoFinalizar })}
               />
-              <span className="font-semibold">Notificar Solicitante e Gestão quando o Supervisor aprovar a O.S.</span>
+              <span className="font-semibold">
+                Notificar Solicitante, Supervisão e Gestão quando a O.S. for finalizada/aprovada
+              </span>
             </label>
+          </div>
+
+          {/* Histórico recente de disparos */}
+          <div className="space-y-2 pt-2 border-t border-[#d8d9e0] dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase text-[#4b5563] dark:text-slate-400">
+                Últimos Disparos de E-mail
+              </span>
+              <button
+                type="button"
+                onClick={loadData}
+                className="text-xs text-[#004B8D] dark:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingLogs ? 'animate-spin' : ''}`} />
+                <span>Atualizar</span>
+              </button>
+            </div>
+            {emailLogs.length === 0 ? (
+              <p className="text-[11px] text-[#4b5563] dark:text-slate-400 italic">
+                Nenhum disparo registrado ainda.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {emailLogs.slice(0, 8).map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 text-[11px] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{log.assunto}</div>
+                      <div className="text-[#4b5563] dark:text-slate-400 truncate flex items-center gap-1">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>
+                          {new Date(log.criadoEm).toLocaleString('pt-BR')} •{' '}
+                          {log.destinatarios.join(', ')}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase shrink-0 ${
+                        log.status === 'sent'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                          : log.status === 'awaiting_provider'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                      }`}
+                    >
+                      {log.status === 'sent'
+                        ? 'Enviado'
+                        : log.status === 'awaiting_provider'
+                        ? 'Aguard. SMTP'
+                        : 'Erro'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end pt-2">

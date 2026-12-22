@@ -13,15 +13,18 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { RoomEnvironment, OsCategory, FinalidadeServico, Prioridade, Ticket } from '../types';
+import { RoomEnvironment, OsCategory, FinalidadeServico, Prioridade, Ticket, UserProfile } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
 import { compressImageFile } from '../utils/imageCompress';
 import { useTheme } from '../contexts/ThemeContext';
+import { MamutLogo } from './MamutLogo';
 
 interface PublicQRFormProps {
   rooms: RoomEnvironment[];
   initialRoomCode?: string | null;
   onExitToDashboard: () => void;
+  prefillUser?: UserProfile | null;
+  backLabel?: string;
 }
 
 const SOLICITANTE_STORAGE_KEY = 'sigmanu_v2_last_solicitante';
@@ -30,6 +33,8 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   rooms,
   initialRoomCode,
   onExitToDashboard,
+  prefillUser,
+  backLabel = 'Painel',
 }) => {
   const { theme, toggleTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -52,6 +57,12 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   const [createdTicket, setCreatedTicket] = useState<Ticket | null>(null);
 
   useEffect(() => {
+    if (prefillUser) {
+      setNome(prefillUser.nome);
+      setNif(prefillUser.nif);
+      setEmail(prefillUser.email);
+      return;
+    }
     const saved = localStorage.getItem(SOLICITANTE_STORAGE_KEY);
     if (saved) {
       try {
@@ -63,7 +74,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
         // ignora
       }
     }
-  }, []);
+  }, [prefillUser?.uid]);
 
   useEffect(() => {
     if (rooms.length === 0) return;
@@ -182,23 +193,21 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
 
   return (
     <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] text-[#0f172a] dark:text-[#F1F5F9] flex flex-col">
-      {/* Cabeçalho Institucional SENAI */}
+      {/* Cabeçalho Institucional SIG-Manut + SENAI */}
       <header className="bg-[#b01020] text-white shadow-md">
-        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="bg-white text-[#b01020] font-black px-2.5 py-1 rounded-lg text-sm tracking-wider">
-              SENAI
-            </div>
-            <div>
-              <h1 className="font-extrabold text-sm sm:text-base leading-tight">
-                Abertura de Ordem de Serviço
+        <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <MamutLogo size="sm" />
+            <div className="min-w-0">
+              <h1 className="font-black text-sm sm:text-base leading-tight truncate">
+                SIG-Manut — Abrir O.S.
               </h1>
-              <p className="text-[11px] text-red-100">
-                Escola SENAI de Ourinhos (7.94) • Ficha FR.7.94-36
+              <p className="text-[10.5px] text-red-100 truncate">
+                Sistema Interno de Gestão - Manutenção • SENAI Ourinhos (7.94)
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
@@ -213,7 +222,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Painel</span>
+              <span className="hidden sm:inline">{backLabel}</span>
             </button>
           </div>
         </div>

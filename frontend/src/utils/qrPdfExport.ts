@@ -52,12 +52,12 @@ export async function exportRoomsQRPdf(
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text('SENAI OURINHOS • 7.94', x + 5, y + 8.8);
+    doc.text('SIG-Manut • SENAI OURINHOS (7.94)', x + 5, y + 8.8);
     doc.setFontSize(8.5);
     doc.text(room.codigo, x + cardW - 5, y + 8.8, { align: 'right' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
-    doc.text('ABERTURA DE ORDEM DE SERVIÇO (FR.7.94-36)', x + 5, y + 12.8);
+    doc.setFontSize(6.2);
+    doc.text('SISTEMA INTERNO DE GESTÃO - MANUTENÇÃO (FR.7.94-36)', x + 5, y + 12.8);
 
     // QR Code em alta resolução
     const qrUrl = `${origin}/?localId=${encodeURIComponent(room.codigo)}`;
@@ -100,5 +100,5 @@ export async function exportRoomsQRPdf(
   }
 
   const stamp = new Date().toISOString().split('T')[0];
-  doc.save(`qrcodes-senai-ourinhos-${stamp}.pdf`);
+  doc.save(`qrcodes-sig-manut-senai-ourinhos-${stamp}.pdf`);
 }

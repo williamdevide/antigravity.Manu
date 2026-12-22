@@ -176,7 +176,7 @@ export class MailService {
           </div>
         </div>
         <div class="footer">
-          SIG-Manu v2.0 • Escola SENAI de Ourinhos (7.94) — Notificação automática interna
+          SIG-Manut v3.0 • Escola SENAI de Ourinhos (7.94) — Notificação automática interna
         </div>
       </div>
     </body>
@@ -289,7 +289,7 @@ export class MailService {
           <div class="field"><strong>Observações:</strong> ${escapeHtml(payload.avaliacao.observacoes || 'Sem ressalvas.')}</div>
         </div>
         <div class="footer">
-          SIG-Manu v2.0 • Escola SENAI de Ourinhos (Norma FR.7.94-36)
+          SIG-Manut v3.0 • Escola SENAI de Ourinhos (Norma FR.7.94-36)
         </div>
       </div>
     </body>
@@ -325,7 +325,7 @@ export class MailService {
 
     try {
       await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM || '"SIG-Manu SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
+        from: process.env.EMAIL_FROM || '"SIG-Manut SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
         to: destinatarios.join(', '),
         subject: `[Nova O.S.] ${payload.numeroOS || payload.ticketId} — ${payload.ambiente.localNome} (${formatCategoria(payload.categoria)})`,
         html: this.buildOpenedTemplate(payload),
@@ -366,9 +366,9 @@ export class MailService {
     if (payload.solicitante.email) {
       try {
         await this.transporter.sendMail({
-          from: process.env.EMAIL_FROM || '"SIG-Manu SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
+          from: process.env.EMAIL_FROM || '"SIG-Manut SENAI Ourinhos" <manutencao.ourinhos@sp.senai.br>',
           to: payload.solicitante.email,
-          subject: `[SIG-Manu] Sua O.S. ${payload.numeroOS || payload.ticketId} foi Concluída e Aprovada`,
+          subject: `[SIG-Manut] Sua O.S. ${payload.numeroOS || payload.ticketId} foi Concluída e Aprovada`,
           html: this.buildCompletionTemplate(payload, false),
         });
         results.solicitanteEnviado = true;
@@ -380,7 +380,7 @@ export class MailService {
     if (listaDirecao.length > 0) {
       try {
         await this.transporter.sendMail({
-          from: process.env.EMAIL_FROM || '"SIG-Manu Notificações" <manutencao.ourinhos@sp.senai.br>',
+          from: process.env.EMAIL_FROM || '"SIG-Manut Notificações" <manutencao.ourinhos@sp.senai.br>',
           to: listaDirecao.join(', '),
           subject: `[O.S. Aprovada] ${payload.numeroOS || payload.ticketId} — ${payload.ambiente.localNome}`,
           html: this.buildCompletionTemplate(payload, true),

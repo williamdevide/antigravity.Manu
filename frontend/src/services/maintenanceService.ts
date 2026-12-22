@@ -15,6 +15,7 @@ import {
   InAppNotification,
   RoleDefinition,
   CleaningLog,
+  EmailDispatchLog,
 } from '../types';
 
 export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
@@ -181,6 +182,69 @@ function calcHours(horaInicio: string, horaTermino: string): number {
 
 function sumHHT(logs: WorkLog[]): number {
   return Math.round(logs.reduce((acc, item) => acc + (Number(item.horasTrabalhadas) || 0), 0) * 100) / 100;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function toLocalDateStr(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function toLocalTimeStr(d: Date): string {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+/**
+ * Converte um intervalo real (cronômetro) em 1 ou 2 registros de work_logs
+ * garantindo sempre hora_termino > hora_inicio (constraint chk_work_logs_horario no Postgres).
+ */
+function buildWorkLogIntervals(
+  startIso: string,
+  endIso: string,
+): Array<{ dataExecucao: string; horaInicio: string; horaTermino: string; horasTrabalhadas: number }> {
+  const start = new Date(startIso);
+  let end = new Date(endIso);
+  if (Number.isNaN(start.getTime())) return [];
+  if (Number.isNaN(end.getTime()) || end.getTime() <= start.getTime() + 1000) {
+    end = new Date(start.getTime() + 60_000);
+  }
+
+  const sameDay = toLocalDateStr(start) === toLocalDateStr(end);
+  if (sameDay) {
+    const hIni = toLocalTimeStr(start);
+    let hFim = toLocalTimeStr(end);
+    if (hFim <= hIni) {
+      const bumped = new Date(start.getTime() + 60_000);
+      hFim = toLocalTimeStr(bumped);
+    }
+    const diffH = Math.max(0.01, Math.round(((end.getTime() - start.getTime()) / 3_600_000) * 100) / 100);
+    return [{ dataExecucao: toLocalDateStr(start), horaInicio: hIni, horaTermino: hFim, horasTrabalhadas: diffH }];
+  }
+
+  // Se virou a meia-noite, divide em 2 trechos válidos
+  const endOfDay = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59, 59);
+  const startOfNext = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0, 0);
+  const items: Array<{ dataExecucao: string; horaInicio: string; horaTermino: string; horasTrabalhadas: number }> = [];
+
+  if (endOfDay.getTime() > start.getTime()) {
+    items.push({
+      dataExecucao: toLocalDateStr(start),
+      horaInicio: toLocalTimeStr(start),
+      horaTermino: '23:59:59',
+      horasTrabalhadas: Math.max(0.01, Math.round(((endOfDay.getTime() - start.getTime()) / 3_600_000) * 100) / 100),
+    });
+  }
+  if (end.getTime() > startOfNext.getTime()) {
+    items.push({
+      dataExecucao: toLocalDateStr(end),
+      horaInicio: '00:00:00',
+      horaTermino: toLocalTimeStr(end),
+      horasTrabalhadas: Math.max(0.01, Math.round(((end.getTime() - startOfNext.getTime()) / 3_600_000) * 100) / 100),
+    });
+  }
+  return items;
 }
 
 const now = Date.now();
@@ -577,11 +641,18 @@ function mapSupabaseTicket(row: any): Ticket {
     workLogs,
     totalHHT: sumHHT(workLogs),
     execucao:
-      row.relato_tecnico || row.concluido_em || fotosConclusao.length > 0
+      row.relato_tecnico ||
+      row.concluido_em ||
+      row.execucao_iniciada_em ||
+      fotosConclusao.length > 0
         ? {
+            dataInicio: row.execucao_iniciada_em || undefined,
             dataConclusao: row.concluido_em || undefined,
             relatoTecnico: row.relato_tecnico || undefined,
             fotosConclusao,
+            emAndamentoDesde: row.execucao_iniciada_em || undefined,
+            iniciadoPorUid: row.execucao_iniciada_por || undefined,
+            iniciadoPorNome: row.execucao_iniciada_por_nome || undefined,
           }
         : undefined,
     avaliacao: row.avaliacao_status
@@ -919,6 +990,13 @@ export const MaintenanceService = {
       };
 
       this.notifyBackendOpened(mapped);
+      this.dispatchWebPush({
+        targetRoles: ['supervisor', 'gestao', 'admin'],
+        title: `Nova O.S. ${mapped.numeroOS}`,
+        body: `${mapped.ambiente.localNome} (${mapped.categoria.replace('_', ' ')}) aberta via QR Code.`,
+        ticketId: mapped.id,
+      });
+      this.dispatchOsEmail('ABERTURA', mapped.id);
       return mapped;
     }
 
@@ -1028,6 +1106,17 @@ export const MaintenanceService = {
         mensagem: `Prioridade ${payload.prioridade} — ${payload.etiquetas.join(', ') || 'Sem etiquetas'}`,
         tipo: 'DESIGNACAO',
       });
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+      if (payload.tecnicos.length > 0) {
+        this.dispatchWebPush({
+          targetProfileIds: payload.tecnicos.map((t) => t.uid),
+          excludeProfileId: supervisor.uid,
+          title: 'Nova O.S. designada para você',
+          body: `Prioridade ${payload.prioridade} — ${payload.etiquetas.join(', ') || 'Toque para iniciar o serviço.'}`,
+          ticketId,
+        });
+      }
       return;
     }
 
@@ -1202,10 +1291,171 @@ export const MaintenanceService = {
     writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
   },
 
-  async completeExecution(ticketId: string, relato: string, fotosConclusao: string[], actorName: string) {
+  // ===========================================================================
+  // EXECUÇÃO DIRETA COM CRONÔMETRO AUTOMÁTICO (OFICIAL / SUPERVISOR)
+  // ===========================================================================
+
+  async startExecutionSession(ticketId: string, actor: UserProfile): Promise<void> {
     const agora = new Date().toISOString();
 
     if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'em_execucao',
+          execucao_iniciada_em: agora,
+          execucao_iniciada_por: actor.uid,
+          execucao_iniciada_por_nome: actor.nome,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'em_execucao';
+    tickets[idx].execucao = {
+      ...tickets[idx].execucao,
+      dataInicio: tickets[idx].execucao?.dataInicio || agora,
+      emAndamentoDesde: agora,
+      iniciadoPorUid: actor.uid,
+      iniciadoPorNome: actor.nome,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async pauseExecutionSession(
+    ticketId: string,
+    nextStatus: 'planejado' | 'aguardando_material',
+    actor: UserProfile,
+    activeStartIso?: string,
+    obs?: string,
+  ): Promise<number> {
+    const agora = new Date().toISOString();
+    const intervals = activeStartIso ? buildWorkLogIntervals(activeStartIso, agora) : [];
+    const totalAdded = intervals.reduce((acc, i) => acc + i.horasTrabalhadas, 0);
+
+    if (isSupabaseConfigured && supabase) {
+      for (const iv of intervals) {
+        await supabase.from('work_logs').insert({
+          service_order_id: ticketId,
+          auxiliar_id: actor.uid,
+          auxiliar_nome: actor.nome,
+          data_execucao: iv.dataExecucao,
+          hora_inicio: iv.horaInicio,
+          hora_termino: iv.horaTermino,
+          observacao: obs?.trim() || (nextStatus === 'aguardando_material' ? 'Pausado: aguardando peça/material' : 'Sessão pausada'),
+        });
+      }
+
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: nextStatus,
+          execucao_iniciada_em: null,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return totalAdded;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return 0;
+
+    const newLogs: WorkLog[] = intervals.map((iv, i) => ({
+      id: `wl_${Date.now()}_${i}`,
+      ticketId,
+      auxiliarUid: actor.uid,
+      auxiliarNome: actor.nome,
+      dataExecucao: iv.dataExecucao,
+      horaInicio: iv.horaInicio.slice(0, 5),
+      horaTermino: iv.horaTermino.slice(0, 5),
+      horasTrabalhadas: iv.horasTrabalhadas,
+      observacao: obs?.trim() || 'Pausado aguardando material',
+      criadoEm: agora,
+    }));
+
+    const logs = [...(tickets[idx].workLogs || []), ...newLogs];
+    tickets[idx].workLogs = logs;
+    tickets[idx].totalHHT = sumHHT(logs);
+    tickets[idx].status = nextStatus;
+    tickets[idx].execucao = {
+      ...tickets[idx].execucao,
+      emAndamentoDesde: undefined,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+    return totalAdded;
+  },
+
+  async reopenExecutionSession(ticketId: string, actor: UserProfile): Promise<void> {
+    const agora = new Date().toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'em_execucao',
+          execucao_iniciada_em: agora,
+          execucao_iniciada_por: actor.uid,
+          execucao_iniciada_por_nome: actor.nome,
+          avaliacao_status: null,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'em_execucao';
+    tickets[idx].avaliacao = undefined;
+    tickets[idx].execucao = {
+      ...tickets[idx].execucao,
+      emAndamentoDesde: agora,
+      iniciadoPorUid: actor.uid,
+      iniciadoPorNome: actor.nome,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async completeExecution(
+    ticketId: string,
+    relato: string,
+    fotosConclusao: string[],
+    actorNameOrProfile: string | UserProfile,
+    activeStartIso?: string,
+  ) {
+    const agora = new Date().toISOString();
+    const actorNome = typeof actorNameOrProfile === 'string' ? actorNameOrProfile : actorNameOrProfile.nome;
+    const actorUid = typeof actorNameOrProfile === 'string' ? undefined : actorNameOrProfile.uid;
+
+    if (!relato.trim()) {
+      throw new Error('Descreva o serviço realizado antes de finalizar.');
+    }
+    if (!fotosConclusao || fotosConclusao.length === 0) {
+      throw new Error('Anexe pelo menos 1 foto do serviço realizado antes de finalizar.');
+    }
+
+    const intervals = activeStartIso ? buildWorkLogIntervals(activeStartIso, agora) : [];
+
+    if (isSupabaseConfigured && supabase) {
+      // 1) Upload apenas das novas fotos em base64
       for (let i = 0; i < fotosConclusao.length; i++) {
         if (fotosConclusao[i].startsWith('data:')) {
           const { storagePath, publicUrl } = await uploadPhotoToSupabase(
@@ -1220,48 +1470,96 @@ export const MaintenanceService = {
             storage_path: storagePath,
             public_url: publicUrl,
             mime_type: 'image/jpeg',
-            created_by_name: actorName,
+            created_by_name: actorNome,
           });
         }
       }
 
-      await supabase
+      // 2) Contabiliza automaticamente o tempo do cronômetro em work_logs
+      for (const iv of intervals) {
+        await supabase.from('work_logs').insert({
+          service_order_id: ticketId,
+          auxiliar_id: actorUid || null,
+          auxiliar_nome: actorNome,
+          data_execucao: iv.dataExecucao,
+          hora_inicio: iv.horaInicio,
+          hora_termino: iv.horaTermino,
+          observacao: 'Contabilizado automaticamente pelo cronômetro',
+        });
+      }
+
+      // 3) Encerra execução e envia para conferência do supervisor
+      const { error } = await supabase
         .from('service_orders')
         .update({
           status: 'aguardando_aprovacao',
-          relato_tecnico: relato,
+          relato_tecnico: relato.trim(),
           concluido_em: agora,
+          execucao_iniciada_em: null,
+          updated_at: agora,
         })
         .eq('id', ticketId);
+      if (error) throw new Error(error.message);
 
       await supabase.from('in_app_notifications').insert({
         service_order_id: ticketId,
         target_role: 'supervisor',
         titulo: 'Execução concluída — Aguardando aprovação',
-        mensagem: `${actorName} enviou a OS para vistoria final.`,
+        mensagem: `${actorNome} finalizou o serviço e enviou para conferência.`,
         tipo: 'EXECUCAO',
       });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+
+      this.dispatchWebPush({
+        targetRoles: ['supervisor', 'admin'],
+        excludeProfileId: actorUid,
+        title: 'Serviço concluído — Conferência',
+        body: `${actorNome} finalizou uma O.S. com fotos e aguarda sua aprovação.`,
+        ticketId,
+      });
+      this.dispatchOsEmail('EXECUCAO_CONCLUIDA', ticketId);
       return;
     }
 
     const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
     const idx = tickets.findIndex((t) => t.id === ticketId);
     if (idx === -1) return;
+
+    const autoLogs: WorkLog[] = intervals.map((iv, i) => ({
+      id: `wl_${Date.now()}_${i}`,
+      ticketId,
+      auxiliarUid: actorUid,
+      auxiliarNome: actorNome,
+      dataExecucao: iv.dataExecucao,
+      horaInicio: iv.horaInicio.slice(0, 5),
+      horaTermino: iv.horaTermino.slice(0, 5),
+      horasTrabalhadas: iv.horasTrabalhadas,
+      observacao: 'Contabilizado automaticamente pelo cronômetro',
+      criadoEm: agora,
+    }));
+
+    const logs = [...(tickets[idx].workLogs || []), ...autoLogs];
+    tickets[idx].workLogs = logs;
+    tickets[idx].totalHHT = sumHHT(logs);
     tickets[idx].status = 'aguardando_aprovacao';
     tickets[idx].execucao = {
       ...tickets[idx].execucao,
       dataConclusao: agora,
-      relatoTecnico: relato,
+      relatoTecnico: relato.trim(),
       fotosConclusao,
+      emAndamentoDesde: undefined,
     };
     tickets[idx].atualizadoEm = agora;
     writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
 
     this.pushLocalNotification({
       ticketId,
       targetRole: 'supervisor',
       titulo: `Vistoria Pendente (${tickets[idx].numeroOS})`,
-      mensagem: `${actorName} finalizou a execução. Aguardando aprovação.`,
+      mensagem: `${actorNome} finalizou a execução. Aguardando aprovação.`,
       tipo: 'EXECUCAO',
     });
   },
@@ -1302,6 +1600,28 @@ export const MaintenanceService = {
         mensagem: observacoes || `Avaliado por ${supervisor.nome}`,
         tipo: statusAvaliacao === 'APROVADO' ? 'APROVACAO' : 'PENDENCIA',
       });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+
+      if (statusAvaliacao === 'APROVADO') {
+        this.dispatchOsEmail('APROVADA', ticketId);
+        this.dispatchWebPush({
+          targetRoles: ['gestao', 'admin'],
+          excludeProfileId: supervisor.uid,
+          title: 'O.S. Aprovada e Finalizada',
+          body: observacoes || `Aprovada por ${supervisor.nome}. E-mails encaminhados.`,
+          ticketId,
+        });
+      } else {
+        this.dispatchWebPush({
+          targetRoles: ['auxiliar'],
+          excludeProfileId: supervisor.uid,
+          title: 'O.S. devolvida para ajustes',
+          body: observacoes || `Supervisor ${supervisor.nome} solicitou ajustes.`,
+          ticketId,
+        });
+      }
     } else {
       const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
       const idx = tickets.findIndex((t) => t.id === ticketId);
@@ -2103,6 +2423,111 @@ export const MaintenanceService = {
       'CLEANINGS_UPDATED'
     );
     emitRefresh('cleanings');
+  },
+
+  // ===========================================================================
+  // SUPABASE EDGE FUNCTIONS: WEB PUSH & E-MAIL
+  // ===========================================================================
+
+  async dispatchWebPush(payload: {
+    targetRoles?: string[];
+    targetProfileIds?: string[];
+    excludeProfileId?: string;
+    title: string;
+    body: string;
+    url?: string;
+    ticketId?: string;
+  }): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      await supabase.functions.invoke('send-web-push', { body: payload });
+    } catch {
+      console.info('[SIG-Manut] Edge Function send-web-push indisponível no momento.');
+    }
+  },
+
+  async dispatchOsEmail(
+    evento: 'ABERTURA' | 'EXECUCAO_CONCLUIDA' | 'APROVADA',
+    ticketId: string,
+  ): Promise<{ ok: boolean; status?: string; message?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { ok: false, status: 'offline', message: 'Modo demonstração local.' };
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke('send-os-email', {
+        body: { evento, ticketId },
+      });
+      if (error) return { ok: false, status: 'error', message: error.message };
+      return data || { ok: true };
+    } catch (err: any) {
+      return { ok: false, status: 'error', message: err?.message || 'Erro ao acionar send-os-email.' };
+    }
+  },
+
+  async sendTestEmail(testEmail?: string): Promise<{ ok: boolean; status: string; message: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { ok: false, status: 'offline', message: 'Disponível apenas conectado ao Supabase.' };
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke('send-os-email', {
+        body: { evento: 'TESTE', testEmail },
+      });
+      if (error) return { ok: false, status: 'error', message: error.message };
+      return {
+        ok: Boolean(data?.ok),
+        status: String(data?.status || 'ok'),
+        message: String(data?.message || data?.error || 'Solicitação processada.'),
+      };
+    } catch (err: any) {
+      return { ok: false, status: 'error', message: err?.message || 'Edge Function indisponível.' };
+    }
+  },
+
+  async loadSettingsFromSupabase(): Promise<NotificationSettings> {
+    const fallback = this.getSettings();
+    if (!isSupabaseConfigured || !supabase) return fallback;
+    try {
+      const { data, error } = await supabase
+        .from('notification_settings')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data) {
+        const mapped: NotificationSettings = {
+          emailsGestao: Array.isArray(data.emails_gestao) ? data.emails_gestao : [],
+          emailsSupervisores: Array.isArray(data.emails_supervisores) ? data.emails_supervisores : [],
+          enviarNaAbertura: Boolean(data.enviar_na_abertura),
+          enviarAoFinalizar: Boolean(data.enviar_ao_finalizar),
+          notificarAuxiliaresNaDesignacao: Boolean(data.notificar_auxiliares_na_designacao),
+        };
+        localStorage.setItem(KEYS.settings, JSON.stringify(mapped));
+        return mapped;
+      }
+    } catch {
+      // ignora
+    }
+    return fallback;
+  },
+
+  async getEmailDispatchLogs(): Promise<EmailDispatchLog[]> {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('email_dispatch_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(12);
+    if (error || !data) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      serviceOrderId: row.service_order_id || undefined,
+      evento: row.evento,
+      destinatarios: Array.isArray(row.destinatarios) ? row.destinatarios : [],
+      assunto: row.assunto,
+      status: row.status,
+      provider: row.provider || undefined,
+      detalhe: row.detalhe || undefined,
+      criadoEm: row.created_at,
+    }));
   },
 
   getSettings(): NotificationSettings {

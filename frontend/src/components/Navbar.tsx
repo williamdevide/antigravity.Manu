@@ -5,6 +5,7 @@ import {
   Moon,
   PlusCircle,
   Bell,
+  BellRing,
   CheckCheck,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
@@ -16,15 +17,20 @@ interface NavbarProps {
   onToggleSidebar: () => void;
   onOpenNewQR: () => void;
   notifications: InAppNotification[];
+  pushPrompt?: {
+    show: boolean;
+    busy: boolean;
+    onEnable: () => void;
+  };
 }
 
 const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = {
   kanban: { title: 'Quadro Kanban', subtitle: 'Gestão visual do fluxo de Ordens de Serviço' },
   tabela: { title: 'Visão Tabela', subtitle: 'Consulta rápida e filtros detalhados' },
-  minhas_os: { title: 'Minhas O.S. (Mobile)', subtitle: 'Atendimentos designados em tempo real' },
+  minhas_os: { title: 'Minhas O.S.', subtitle: 'Execução direta com cronômetro e fotos' },
   conferencia: { title: 'Conferência de Serviços', subtitle: 'Relatório FR.7.94-36 com histórico e fotos Antes × Depois' },
   indicadores: { title: 'Indicadores & HHT', subtitle: 'Métricas de atendimento e hora-homem trabalhada' },
-  limpeza_painel: { title: 'Registrar Limpeza', subtitle: 'Início, término e cancelamento via QR Code' },
+  limpeza_painel: { title: 'Limpeza & O.S.', subtitle: 'Atendimento de limpeza ou abertura de manutenção' },
   limpeza_dash: { title: 'Painel de Limpezas', subtitle: 'Limpezas por ambiente, profissional e tempo médio' },
   qrcodes: { title: 'Central de QR Codes', subtitle: 'Visualização em grade e exportação em PDF A4' },
   ambientes: { title: 'Ambientes & Salas', subtitle: 'Cadastro de salas, oficinas, laboratórios e unidades móveis' },
@@ -38,6 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSidebar,
   onOpenNewQR,
   notifications,
+  pushPrompt,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -69,14 +76,26 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Direita: Ações Rápidas */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {pushPrompt?.show && (
+            <button
+              type="button"
+              disabled={pushPrompt.busy}
+              onClick={pushPrompt.onEnable}
+              title="Ativar alertas sonoros no celular"
+              className="flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-bold rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white cursor-pointer whitespace-nowrap min-h-[40px]"
+            >
+              <BellRing className="w-4 h-4 animate-pulse" />
+              <span className="hidden md:inline">Ativar Alertas</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenNewQR}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white shadow-xs cursor-pointer whitespace-nowrap min-h-[40px]"
           >
             <PlusCircle className="w-4 h-4" />
-            <span className="hidden sm:inline">Abrir O.S. (QR)</span>
+            <span className="hidden sm:inline">Abrir O.S.</span>
           </button>
 
           {/* Notificações In-App */}
