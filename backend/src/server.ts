@@ -13,7 +13,7 @@ const port = process.env.PORT || 3001;
 const mailService = new MailService();
 
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '256kb' }));
 
 // Health check sem exposição de dados sensíveis/pessoais (PSI v.05)
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -43,7 +43,7 @@ app.post('/api/notify/ticket-opened', async (req: Request, res: Response) => {
       detalhes: resultado,
     });
   } catch (error: any) {
-    console.error('[SIG-Manut Backend] Erro ao notificar abertura:', error);
+    console.error('[SIG-Manut Backend] Erro ao notificar abertura:', error?.message || 'erro');
     return res.status(500).json({
       success: false,
       error: error.message || 'Erro interno no servidor de envio.',
@@ -70,7 +70,7 @@ app.post('/api/notify/ticket-completed', async (req: Request, res: Response) => 
       detalhes: resultado,
     });
   } catch (error: any) {
-    console.error('[SIG-Manut Backend] Erro ao processar notificação de conclusão:', error);
+    console.error('[SIG-Manut Backend] Erro ao processar notificação de conclusão:', error?.message || 'erro');
     return res.status(500).json({
       success: false,
       error: error.message || 'Erro interno no servidor de envio.',

@@ -212,16 +212,17 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               type="button"
               onClick={toggleTheme}
               aria-label="Alternar tema claro ou escuro"
-              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 transition-colors cursor-pointer flex items-center justify-center"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             <button
               type="button"
               onClick={onExitToDashboard}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition-colors cursor-pointer"
+              aria-label={backLabel}
+              className="flex items-center gap-1 min-h-[40px] min-w-[40px] justify-center px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">{backLabel}</span>
             </button>
           </div>
@@ -447,7 +448,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                     type="button"
                     key={f}
                     onClick={() => setFinalidade(f)}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                    className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                       finalidade === f
                         ? 'bg-[#004B8D] text-white border-[#004B8D]'
                         : 'border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'

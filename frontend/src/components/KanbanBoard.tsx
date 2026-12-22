@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Search,
   Filter,
@@ -12,6 +12,10 @@ import {
   Building2,
   Wrench,
   Truck,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  AlignJustify,
 } from 'lucide-react';
 import { Ticket, TicketStatus, OsCategory, Prioridade } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
@@ -45,9 +49,11 @@ interface KanbanBoardProps {
 interface ColumnConfig {
   id: TicketStatus;
   title: string;
+  shortTitle: string;
   nextStatus?: TicketStatus;
   nextLabel?: string;
   accentBar: string;
+  dotColor: string;
   badgeClass: string;
 }
 
@@ -55,45 +61,67 @@ const COLUMNS: ColumnConfig[] = [
   {
     id: 'novo',
     title: 'Novo (Triagem)',
+    shortTitle: 'Novo',
     nextStatus: 'planejado',
     nextLabel: 'Planejar',
     accentBar: 'bg-amber-500',
+    dotColor: 'bg-amber-500',
     badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300 border-amber-200 dark:border-amber-900',
   },
   {
     id: 'planejado',
     title: 'Planejado',
+    shortTitle: 'Planejado',
     nextStatus: 'em_execucao',
     nextLabel: 'Iniciar',
     accentBar: 'bg-[#004B8D]',
+    dotColor: 'bg-[#004B8D]',
     badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950/80 dark:text-sky-300 border-sky-200 dark:border-sky-900',
   },
   {
     id: 'em_execucao',
     title: 'Em Execução',
+    shortTitle: 'Execução',
     nextStatus: 'aguardando_aprovacao',
     nextLabel: 'Concluir',
     accentBar: 'bg-indigo-600',
+    dotColor: 'bg-indigo-600',
     badgeClass: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950/80 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900',
   },
   {
     id: 'aguardando_material',
     title: 'Aguardando Material',
+    shortTitle: 'Material',
     nextStatus: 'em_execucao',
     nextLabel: 'Retomar',
     accentBar: 'bg-orange-500',
+    dotColor: 'bg-orange-500',
     badgeClass: 'bg-orange-100 text-orange-900 dark:bg-orange-950/80 dark:text-orange-300 border-orange-200 dark:border-orange-900',
   },
   {
     id: 'aguardando_aprovacao',
     title: 'Aguardando Aprovação',
+    shortTitle: 'Aprovação',
     accentBar: 'bg-purple-600',
+    dotColor: 'bg-purple-600',
     badgeClass: 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300 border-purple-200 dark:border-purple-900',
+  },
+  {
+    id: 'reprovado',
+    title: 'Devolvido / Pendência',
+    shortTitle: 'Devolvido',
+    nextStatus: 'em_execucao',
+    nextLabel: 'Reabrir',
+    accentBar: 'bg-[#b01020]',
+    dotColor: 'bg-[#b01020]',
+    badgeClass: 'bg-red-100 text-[#b01020] dark:bg-red-950/80 dark:text-red-300 border-red-200 dark:border-red-900',
   },
   {
     id: 'finalizado',
     title: 'Aprovado / Finalizado',
+    shortTitle: 'Finalizado',
     accentBar: 'bg-emerald-600',
+    dotColor: 'bg-emerald-600',
     badgeClass: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900',
   },
 ];
@@ -104,11 +132,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   viewMode = 'kanban',
 }) => {
   const { canExecute } = useAuth();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const colRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategoria, setFilterCategoria] = useState<string>('TODAS');
   const [filterPrioridade, setFilterPrioridade] = useState<string>('TODAS');
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const [focusedCol, setFocusedCol] = useState<TicketStatus>('novo');
+  const [compact, setCompact] = useState(false);
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [singleColMobile, setSingleColMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  );
   const { sortState, toggleSort, sortItems } = useTableSort<TicketSortKey>();
 
   const filteredTickets = tickets.filter((t) => {
@@ -135,6 +172,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     totalHHT: (t) => t.totalHHT || 0,
     status: (t) => t.status,
   });
+
+  const jumpToColumn = (colId: TicketStatus) => {
+    setFocusedCol(colId);
+    const el = colRefs.current[colId];
+    if (el && !singleColMobile) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  };
+
+  const scrollBoard = (delta: number) => {
+    scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     if (!canExecute) return;
@@ -181,11 +230,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     );
   };
 
+  const visibleColumns = COLUMNS.filter((col) => {
+    if (singleColMobile) return col.id === focusedCol;
+    if (hideEmpty) return filteredTickets.some((t) => t.status === col.id);
+    return true;
+  });
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Filtros */}
-      <div className="bg-white dark:bg-[#111827] p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex-1 min-w-[240px] relative">
+      <div className="bg-white dark:bg-[#111827] p-3.5 sm:p-4 rounded-2xl border border-[#d8d9e0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex-1 min-w-[220px] relative">
           <Search className="w-4 h-4 text-[#4b5563] dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -198,22 +253,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap text-xs">
           <Filter className="w-3.5 h-3.5 text-[#4b5563] dark:text-slate-400" />
-          <select
-            value={filterCategoria}
-            onChange={(e) => setFilterCategoria(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none"
-          >
+          <select value={filterCategoria} onChange={(e) => setFilterCategoria(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none">
             <option value="TODAS">Todas Categorias</option>
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
           </select>
-
-          <select
-            value={filterPrioridade}
-            onChange={(e) => setFilterPrioridade(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none"
-          >
+          <select value={filterPrioridade} onChange={(e) => setFilterPrioridade(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none">
             <option value="TODAS">Todas Prioridades</option>
             <option value="EMERGENCIA">Emergência</option>
             <option value="URGENTE">Urgente</option>
@@ -221,7 +267,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <option value="MEDIA">Média</option>
             <option value="BAIXA">Baixa</option>
           </select>
-
           <span className="text-[#4b5563] dark:text-slate-400 font-mono font-bold pl-2 border-l border-[#d8d9e0] dark:border-slate-700">
             {filteredTickets.length} O.S.
           </span>
@@ -230,127 +275,236 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
       {/* KANBAN */}
       {viewMode === 'kanban' && (
-        <div className="flex gap-4 overflow-x-auto pb-6 pt-1">
-          {COLUMNS.map((col) => {
-            const colTickets = filteredTickets.filter((t) => t.status === col.id);
-            const isTarget = dragOverColumn === col.id;
-            return (
-              <div
-                key={col.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOverColumn(col.id);
-                }}
-                onDragLeave={() => setDragOverColumn(null)}
-                onDrop={(e) => handleDrop(e, col.id)}
-                className={`flex-1 min-w-[295px] max-w-[335px] bg-slate-100 dark:bg-slate-900/60 rounded-2xl border flex flex-col max-h-[calc(100vh-230px)] ${
-                  isTarget ? 'border-[#b01020] ring-2 ring-[#b01020]/20' : 'border-[#d8d9e0] dark:border-slate-800'
+        <>
+          {/* Mini-Mapa Visual de Navegação entre Colunas */}
+          <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-16 z-10 shadow-xs">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 max-w-full">
+              {COLUMNS.map((col) => {
+                const count = filteredTickets.filter((t) => t.status === col.id).length;
+                const active = focusedCol === col.id;
+                return (
+                  <button
+                    type="button"
+                    key={col.id}
+                    onClick={() => jumpToColumn(col.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                      active
+                        ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] border-transparent shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800/70 border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300 hover:border-[#b01020]'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${col.dotColor}`} />
+                    <span>{col.shortTitle}</span>
+                    <span className={`font-mono text-[10px] px-1.5 rounded-full ${active ? 'bg-white/20 dark:bg-black/10' : 'bg-white dark:bg-slate-900'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] shrink-0">
+              <button
+                type="button"
+                onClick={() => setCompact((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                  compact
+                    ? 'bg-[#004B8D] text-white border-[#004B8D]'
+                    : 'border-[#d8d9e0] dark:border-slate-700'
                 }`}
               >
-                <div className={`h-1.5 w-full rounded-t-2xl ${col.accentBar}`} />
-                <div className="p-3.5 border-b border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
-                  <h3 className="font-extrabold text-xs sm:text-sm">{col.title}</h3>
-                  <span className={`text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-full border ${col.badgeClass}`}>
-                    {colTickets.length}
-                  </span>
-                </div>
+                {compact ? <AlignJustify className="w-3.5 h-3.5" /> : <LayoutGrid className="w-3.5 h-3.5" />}
+                <span>{compact ? 'Compacto' : 'Detalhado'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHideEmpty((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer hidden sm:inline-flex ${
+                  hideEmpty
+                    ? 'bg-[#b01020] text-white border-[#b01020]'
+                    : 'border-[#d8d9e0] dark:border-slate-700'
+                }`}
+              >
+                {hideEmpty ? 'Mostrando c/ O.S.' : 'Ocultar vazias'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSingleColMobile((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer md:hidden ${
+                  singleColMobile
+                    ? 'bg-[#b01020] text-white border-[#b01020]'
+                    : 'border-[#d8d9e0] dark:border-slate-700'
+                }`}
+              >
+                {singleColMobile ? '1 Coluna' : 'Todas'}
+              </button>
+            </div>
+          </div>
 
-                <div className="p-3 overflow-y-auto space-y-3 flex-1">
-                  {colTickets.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-[#4b5563] dark:text-slate-400 border border-dashed border-[#d8d9e0] dark:border-slate-700 rounded-xl">
-                      Nenhuma O.S. nesta etapa
+          <div className="relative">
+            {!singleColMobile && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Rolar colunas para a esquerda"
+                  onClick={() => scrollBoard(-340)}
+                  className="hidden lg:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-700 shadow-lg items-center justify-center hover:bg-[#b01020] hover:text-white cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Rolar colunas para a direita"
+                  onClick={() => scrollBoard(340)}
+                  className="hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-700 shadow-lg items-center justify-center hover:bg-[#b01020] hover:text-white cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            <div
+              ref={scrollRef}
+              className={`flex gap-3.5 overflow-x-auto pb-5 pt-1 scroll-smooth ${
+                singleColMobile ? 'flex-col' : ''
+              }`}
+            >
+              {visibleColumns.map((col) => {
+                const colTickets = filteredTickets.filter((t) => t.status === col.id);
+                const isTarget = dragOverColumn === col.id;
+                const isFocused = focusedCol === col.id;
+                return (
+                  <div
+                    key={col.id}
+                    ref={(el) => {
+                      colRefs.current[col.id] = el;
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOverColumn(col.id);
+                    }}
+                    onDragLeave={() => setDragOverColumn(null)}
+                    onDrop={(e) => handleDrop(e, col.id)}
+                    className={`${
+                      singleColMobile ? 'w-full' : 'flex-1 min-w-[290px] max-w-[330px]'
+                    } bg-slate-100 dark:bg-slate-900/60 rounded-2xl border flex flex-col max-h-[calc(100vh-250px)] transition-all ${
+                      isTarget
+                        ? 'border-[#b01020] ring-2 ring-[#b01020]/30'
+                        : isFocused && !singleColMobile
+                        ? 'border-[#b01020]/60'
+                        : 'border-[#d8d9e0] dark:border-slate-800'
+                    }`}
+                  >
+                    <div className={`h-1.5 w-full rounded-t-2xl ${col.accentBar}`} />
+                    <div className="p-3 border-b border-[#d8d9e0] dark:border-slate-800 flex items-center justify-between">
+                      <h3 className="font-extrabold text-xs sm:text-sm">{col.title}</h3>
+                      <span className={`text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-full border ${col.badgeClass}`}>
+                        {colTickets.length}
+                      </span>
                     </div>
-                  ) : (
-                    colTickets.map((ticket) => (
-                      <div
-                        key={ticket.id}
-                        draggable={canExecute}
-                        onDragStart={(e) => handleDragStart(e, ticket.id)}
-                        onClick={() => onSelectTicket(ticket)}
-                        className="bg-white dark:bg-[#111827] rounded-xl p-3.5 border border-[#d8d9e0] dark:border-slate-700 hover:border-[#b01020] dark:hover:border-red-500 shadow-2xs hover:shadow-md transition-all cursor-pointer space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[11px] font-bold text-[#b01020] dark:text-red-400 truncate">
-                            {ticket.numeroOS}
-                          </span>
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getPriorityBadge(ticket.prioridade)}`}>
-                            {ticket.prioridade}
-                          </span>
+
+                    <div className={`p-2.5 overflow-y-auto flex-1 ${compact ? 'space-y-2' : 'space-y-2.5'}`}>
+                      {colTickets.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-[#4b5563] dark:text-slate-400 border border-dashed border-[#d8d9e0] dark:border-slate-700 rounded-xl">
+                          Nenhuma O.S. nesta etapa
                         </div>
+                      ) : (
+                        colTickets.map((ticket) => (
+                          <div
+                            key={ticket.id}
+                            draggable={canExecute}
+                            onDragStart={(e) => handleDragStart(e, ticket.id)}
+                            onClick={() => onSelectTicket(ticket)}
+                            className={`bg-white dark:bg-[#111827] rounded-xl border border-[#d8d9e0] dark:border-slate-700 hover:border-[#b01020] dark:hover:border-red-500 shadow-2xs hover:shadow-md transition-all cursor-pointer ${
+                              compact ? 'p-2.5 space-y-1.5' : 'p-3.5 space-y-2'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-[11px] font-bold text-[#b01020] dark:text-red-400 truncate">
+                                {ticket.numeroOS}
+                              </span>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${getPriorityBadge(ticket.prioridade)}`}>
+                                {ticket.prioridade}
+                              </span>
+                            </div>
 
-                        <div className="flex flex-wrap gap-1">
-                          {renderCategoryBadge(ticket.categoria)}
-                          {ticket.etiquetas.slice(0, 2).map((tag) => (
-                            <span
-                              key={tag}
-                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#374151] dark:text-slate-300"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
+                            {!compact && (
+                              <div className="flex flex-wrap gap-1">
+                                {renderCategoryBadge(ticket.categoria)}
+                                {ticket.etiquetas.slice(0, 2).map((tag) => (
+                                  <span key={tag} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#374151] dark:text-slate-300">
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
 
-                        <div className="flex items-center gap-1.5 text-xs font-bold">
-                          <MapPin className="w-3.5 h-3.5 text-[#b01020] shrink-0" />
-                          <span className="truncate">{ticket.ambiente.localNome}</span>
-                        </div>
+                            <div className="flex items-center gap-1 text-xs font-bold">
+                              <MapPin className="w-3.5 h-3.5 text-[#b01020] shrink-0" />
+                              <span className="truncate">{ticket.ambiente.localNome}</span>
+                            </div>
 
-                        <p className="text-xs text-[#374151] dark:text-slate-300 line-clamp-2 leading-relaxed">
-                          {ticket.descricao}
-                        </p>
+                            {!compact && (
+                              <p className="text-xs text-[#374151] dark:text-slate-300 line-clamp-2 leading-relaxed">
+                                {ticket.descricao}
+                              </p>
+                            )}
 
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                          <div className="flex items-center gap-1 text-[#4b5563] dark:text-slate-400 truncate">
-                            <Users className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">
-                              {ticket.tecnicosDesignados.length > 0
-                                ? ticket.tecnicosDesignados[0].nome
-                                : 'Sem auxiliar'}
-                            </span>
+                            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                              <div className="flex items-center gap-1 text-[#4b5563] dark:text-slate-400 truncate">
+                                <Users className="w-3 h-3 shrink-0" />
+                                <span className="truncate">
+                                  {ticket.tecnicosDesignados.length > 0
+                                    ? ticket.tecnicosDesignados.length > 1
+                                      ? `${ticket.tecnicosDesignados[0].nome} +${ticket.tecnicosDesignados.length - 1}`
+                                      : ticket.tecnicosDesignados[0].nome
+                                    : 'Sem equipe'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {ticket.fotosAvaria.length > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 font-mono text-[#4b5563] dark:text-slate-400">
+                                    <Camera className="w-3 h-3" />
+                                    {ticket.fotosAvaria.length}
+                                  </span>
+                                )}
+                                {ticket.totalHHT > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 font-mono font-bold text-[#004B8D] dark:text-sky-400">
+                                    <Clock className="w-3 h-3" />
+                                    {ticket.totalHHT.toFixed(1)}h
+                                  </span>
+                                )}
+                                {ticket.materiais.length > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 font-mono text-orange-600 dark:text-orange-400">
+                                    <Package className="w-3 h-3" />
+                                    {ticket.materiais.length}
+                                  </span>
+                                )}
+                                {col.nextStatus && canExecute && !compact && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      MaintenanceService.updateTicketStatus(ticket.id, col.nextStatus!);
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-[#b01020] hover:text-white dark:bg-slate-800 font-bold text-[10px] flex items-center gap-0.5 cursor-pointer"
+                                  >
+                                    {col.nextLabel}
+                                    <ArrowRight className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {ticket.fotosAvaria.length > 0 && (
-                              <span className="inline-flex items-center gap-0.5 font-mono text-[#4b5563] dark:text-slate-400">
-                                <Camera className="w-3 h-3" />
-                                {ticket.fotosAvaria.length}
-                              </span>
-                            )}
-                            {ticket.totalHHT > 0 && (
-                              <span className="inline-flex items-center gap-0.5 font-mono font-bold text-[#004B8D] dark:text-sky-400">
-                                <Clock className="w-3 h-3" />
-                                {ticket.totalHHT.toFixed(1)}h
-                              </span>
-                            )}
-                            {ticket.materiais.length > 0 && (
-                              <span className="inline-flex items-center gap-0.5 font-mono text-orange-600 dark:text-orange-400">
-                                <Package className="w-3 h-3" />
-                                {ticket.materiais.length}
-                              </span>
-                            )}
-                            {col.nextStatus && canExecute && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  MaintenanceService.updateTicketStatus(ticket.id, col.nextStatus!);
-                                }}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-[#b01020] hover:text-white dark:bg-slate-800 font-bold text-[10px] flex items-center gap-0.5 cursor-pointer"
-                              >
-                                {col.nextLabel}
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
 
       {/* TABELA */}

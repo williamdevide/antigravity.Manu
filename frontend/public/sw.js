@@ -94,7 +94,12 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/';
+  // Permite apenas caminhos internos same-origin (prevenção de open redirect / phishing)
+  const targetUrl =
+    typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')
+      ? rawUrl
+      : '/';
 
   event.waitUntil(
     self.clients

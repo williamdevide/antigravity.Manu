@@ -2,6 +2,28 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [3.1.0] - 2026-12-22
+
+### Added
+- **BI Completo de Atendimentos (`AnalyticsDashboard.tsx` com `Recharts`):** Faixa de Insight Executivo automático, 5 KPIs com comparativo de período anterior, filtros avançados (`De/Até`, Categoria, Bloco, Profissional, Status, Prioridade, Finalidade), **cross-filtering clicável** em todos os gráficos (`AreaChart`, Donut `PieChart`, `BarChart` horizontal de Status, `ComposedChart` HHT×O.S. por profissional, Top Ambientes), chips de filtro ativo, tabela drill-down ordenável, exportação CSV e **PDF Executivo**.
+- **BI Completo de Limpezas (`CleaningDashboard.tsx` com `Recharts`):** Semáforo de ambientes por dias desde a última limpeza (🟢 `< 2d`, 🟡 `2–5d`, 🔴 `> 5d ou nunca limpo`), KPIs com delta comparativo, 3 gráficos interativos clicáveis (`BarChart` diário, `ComposedChart` por profissional, `BarChart` por ambiente), exportação CSV e **PDF Executivo**.
+- **Kanban com Navegação Visual Facilitada (`KanbanBoard.tsx`):** 7ª coluna `Devolvido / Pendência`, mini-mapa superior de pílulas com contadores, setas laterais flutuantes (`◀`/`▶`), modos `Compacto`/`Detalhado`, `Ocultar vazias` e modo `1 Coluna` padrão no mobile.
+- **`ErrorBoundary`** institucional envolvendo `<App />` e `React.lazy` + `Suspense` para code-splitting dos módulos pesados.
+- Migration `supabase/migrations/007_security_hardening.sql` (triggers anti-escalação em `profiles`, trava de colunas em `service_orders`, `sync_push_subscription_role`, views `security_invoker`, remoção de overloads legados e 10 índices de FKs).
+
+### Security
+- Views `vw_os_indicadores_gerais`, `vw_hht_por_auxiliar` e `vw_os_por_ambiente` bloqueadas para `anon` e alteradas para `security_invoker = true`.
+- `INSERT` anônimo removido de `audit_logs` e `in_app_notifications`; `work_logs`/`service_order_materials` escopados ao oficial designado; `email_logs_staff_read` exige `ativo = true`.
+- Edge Functions (`send-web-push`, `send-os-email`) endurecidas com allowlist CORS, derivação server-side para abertura QR, `profiles.ativo = true`, idempotência, ocultação de `recipients`, validação `https://` e `nodemailer@11`.
+- `sw.js` valida URL same-origin; `vercel.json` adiciona headers HTTP de segurança (`HSTS`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`); `nodemailer` atualizado no `backend/` (0 CVEs).
+- `imageCompress.ts` valida allowlist MIME e limite de 15 MB; `.gitignore` ampliado; PII/senhas removidas de `HANDOFF.md`. *(Política temporária de senha mín. 3 chars mantida conforme solicitação durante a fase de validação.)*
+
+### Fixed
+- **`saveSettings`** agora é `async` com `await` e feedback real de erro/sucesso (antes o `upsert` não disparava no Supabase).
+- Checagem explícita de `{ error }` em `triageAndAssignTicket`, `pauseExecutionSession`, `completeExecution` e `validateTicket`; `email_aprovacao_enviado` passa a ser atualizado somente pela Edge Function.
+- `AuthContext` bloqueia perfis inativos (`ativo === false`) e remove fallback inseguro para `auxiliar`.
+- Touch targets mobile ampliados em `PublicQRForm.tsx` e `aria-label` adicionado no botão `Voltar`.
+
 ## [3.0.0] - 2026-12-22
 
 ### Added

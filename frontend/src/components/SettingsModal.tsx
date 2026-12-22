@@ -37,6 +37,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, p
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [testResult, setTestResult] = useState<{ status: string; message: string } | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const loadData = async () => {
     setLoadingLogs(true);
@@ -61,9 +62,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, p
 
   if (!isOpen) return null;
 
-  const update = (next: NotificationSettings) => {
+  const update = async (next: NotificationSettings) => {
     setSettings(next);
-    MaintenanceService.saveSettings(next);
+    setSaveFeedback(null);
+    const res = await MaintenanceService.saveSettings(next);
+    if (res.ok) {
+      setSaveFeedback({ ok: true, msg: 'Configurações salvas no Supabase.' });
+    } else {
+      setSaveFeedback({ ok: false, msg: `Falha ao salvar no banco: ${res.error}` });
+    }
   };
 
   const addEmail = (
@@ -291,6 +298,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, p
           </div>
 
           {/* Toggles */}
+          {saveFeedback && (
+            <div
+              className={`p-2.5 rounded-xl text-xs font-bold ${
+                saveFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                  : 'bg-red-50 text-[#b01020] dark:bg-red-950/40 dark:text-red-300'
+              }`}
+            >
+              {saveFeedback.msg}
+            </div>
+          )}
           <div className="space-y-2 pt-2 border-t border-[#d8d9e0] dark:border-slate-800 text-xs">
             <label className="flex items-center gap-2 cursor-pointer">
               <input

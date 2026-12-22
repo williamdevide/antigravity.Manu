@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 
 export interface TicketOpenedPayload {
   ticketId: string;
@@ -72,6 +72,12 @@ export interface TicketNotificationPayload {
   destinatariosDirecao: string[];
 }
 
+function maskEmail(email?: string): string {
+  if (!email || !email.includes('@')) return '***';
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 function escapeHtml(text?: string): string {
   if (!text) return '';
   return String(text)
@@ -96,7 +102,7 @@ function formatCategoria(cat?: string): string {
 }
 
 export class MailService {
-  private transporter: nodemailer.Transporter | null = null;
+  private transporter: Transporter | null = null;
   private isDevMode = false;
 
   constructor() {
@@ -317,7 +323,7 @@ export class MailService {
     if (this.isDevMode || !this.transporter) {
       console.log(`[SIMULAÇÃO E-MAIL ABERTURA] ${payload.numeroOS || payload.ticketId}`);
       console.log(` -> Categoria: ${formatCategoria(payload.categoria)} | Ambiente: ${payload.ambiente.localNome}`);
-      console.log(` -> Destinatários (${destinatarios.length}): ${destinatarios.join(', ')}`);
+      console.log(` -> Destinatários (${destinatarios.length}): ${destinatarios.map(maskEmail).join(', ')}`);
       results.enviado = true;
       results.previewLogs.push(`Simulação: abertura registrada para ${destinatarios.length} destinatário(s).`);
       return results;
@@ -352,8 +358,8 @@ export class MailService {
 
     if (this.isDevMode || !this.transporter) {
       console.log(`[SIMULAÇÃO E-MAIL CONCLUSÃO] ${payload.numeroOS || payload.ticketId}`);
-      console.log(` -> Solicitante: ${payload.solicitante.email} | HHT: ${payload.totalHHT ?? 0}h`);
-      console.log(` -> Gestão (${listaDirecao.length}): ${listaDirecao.join(', ')}`);
+      console.log(` -> Solicitante: ${maskEmail(payload.solicitante.email)} | HHT: ${payload.totalHHT ?? 0}h`);
+      console.log(` -> Gestão (${listaDirecao.length}): ${listaDirecao.map(maskEmail).join(', ')}`);
 
       results.solicitanteEnviado = Boolean(payload.solicitante.email);
       results.direcaoEnviada = listaDirecao.length > 0;

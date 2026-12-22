@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import {
   Clock,
   CheckCircle2,
@@ -16,20 +16,38 @@ import { Navbar } from './components/Navbar';
 import { KanbanBoard } from './components/KanbanBoard';
 import { AuxiliarMobileView } from './components/AuxiliarMobileView';
 import { CleaningMobileView } from './components/CleaningMobileView';
-import { CleaningDashboard } from './components/CleaningDashboard';
-import { QRCodeCenter } from './components/QRCodeCenter';
-import { EnvironmentsCrud } from './components/EnvironmentsCrud';
-import { UrgencyTagsCrud } from './components/UrgencyTagsCrud';
-import { UsersCrud } from './components/UsersCrud';
-import { RolesCrud } from './components/RolesCrud';
-import { AnalyticsDashboard } from './components/AnalyticsDashboard';
-import { ExecutedServicesReport } from './components/ExecutedServicesReport';
 import { PublicQRForm } from './components/PublicQRForm';
 import { TicketDetailModal } from './components/TicketDetailModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SplashScreen } from './components/SplashScreen';
 import { MamutLogo, SenaiBadge } from './components/MamutLogo';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+
+// Code-splitting: módulos administrativos, BI e PDF carregam sob demanda
+const AnalyticsDashboard = lazy(() =>
+  import('./components/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard })),
+);
+const CleaningDashboard = lazy(() =>
+  import('./components/CleaningDashboard').then((m) => ({ default: m.CleaningDashboard })),
+);
+const ExecutedServicesReport = lazy(() =>
+  import('./components/ExecutedServicesReport').then((m) => ({ default: m.ExecutedServicesReport })),
+);
+const QRCodeCenter = lazy(() =>
+  import('./components/QRCodeCenter').then((m) => ({ default: m.QRCodeCenter })),
+);
+const EnvironmentsCrud = lazy(() =>
+  import('./components/EnvironmentsCrud').then((m) => ({ default: m.EnvironmentsCrud })),
+);
+const UrgencyTagsCrud = lazy(() =>
+  import('./components/UrgencyTagsCrud').then((m) => ({ default: m.UrgencyTagsCrud })),
+);
+const UsersCrud = lazy(() =>
+  import('./components/UsersCrud').then((m) => ({ default: m.UsersCrud })),
+);
+const RolesCrud = lazy(() =>
+  import('./components/RolesCrud').then((m) => ({ default: m.RolesCrud })),
+);
 import {
   MaintenanceService,
   DEFAULT_URGENCY_TAGS,
@@ -125,7 +143,8 @@ export function App() {
       };
     }
 
-    const unsubTickets = MaintenanceService.subscribeTickets(setTickets);
+    const shouldLoadTickets = currentUser?.role !== 'limpeza';
+    const unsubTickets = shouldLoadTickets ? MaintenanceService.subscribeTickets(setTickets) : () => {};
     const unsubAllRooms = MaintenanceService.subscribeAllRooms(setAllRooms);
     const unsubNotifs = MaintenanceService.subscribeNotifications(setNotifications);
     const unsubUsers = MaintenanceService.subscribeTeamProfiles(setTeamProfiles);
@@ -271,7 +290,7 @@ export function App() {
             <div className="bg-gradient-to-br from-[#0B0F19] via-[#111827] to-[#3a0a11] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-5">
                 <SenaiBadge inverted />
-                <MamutLogo size="lg" showText showSubtitle version="v3.0" inverted />
+                <MamutLogo size="lg" showText showSubtitle version="v3.1" inverted />
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed font-medium">
                   <strong className="text-white">Força e agilidade</strong> na gestão de manutenção
                   predial, equipamentos e unidades móveis. Do QR Code na sala até a aprovação final
@@ -571,10 +590,6 @@ export function App() {
             {currentSection === 'tabela' && (
               <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="tabela" />
             )}
-            {currentSection === 'conferencia' && (
-              <ExecutedServicesReport tickets={tickets} onSelectTicket={setSelectedTicket} />
-            )}
-            {currentSection === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
             {currentSection === 'limpeza_painel' && (
               <CleaningMobileView
                 rooms={rooms}
@@ -583,27 +598,41 @@ export function App() {
                 onOpenMaintenanceQR={(code) => openMaintenanceOS(code)}
               />
             )}
-            {currentSection === 'limpeza_dash' && <CleaningDashboard logs={cleaningLogs} />}
-            {currentSection === 'qrcodes' && (
-              <QRCodeCenter rooms={rooms} onOpenQRPageForRoom={(code) => openMaintenanceOS(code)} />
-            )}
-            {currentSection === 'ambientes' && (
-              <EnvironmentsCrud
-                rooms={allRooms}
-                onOpenQRPageForRoom={(code) => openMaintenanceOS(code)}
-              />
-            )}
-            {currentSection === 'etiquetas' && <UrgencyTagsCrud tags={urgencyTags} />}
-            {currentSection === 'usuarios' && (
-              <UsersCrud users={teamProfiles} roleDefinitions={roleDefinitions} />
-            )}
-            {currentSection === 'cargos' && <RolesCrud roles={roleDefinitions} />}
+            <Suspense
+              fallback={
+                <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-10 text-center text-xs font-bold text-[#4b5563] dark:text-slate-400">
+                  Carregando módulo...
+                </div>
+              }
+            >
+              {currentSection === 'conferencia' && (
+                <ExecutedServicesReport tickets={tickets} onSelectTicket={setSelectedTicket} />
+              )}
+              {currentSection === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
+              {currentSection === 'limpeza_dash' && (
+                <CleaningDashboard logs={cleaningLogs} rooms={allRooms} />
+              )}
+              {currentSection === 'qrcodes' && (
+                <QRCodeCenter rooms={rooms} onOpenQRPageForRoom={(code) => openMaintenanceOS(code)} />
+              )}
+              {currentSection === 'ambientes' && (
+                <EnvironmentsCrud
+                  rooms={allRooms}
+                  onOpenQRPageForRoom={(code) => openMaintenanceOS(code)}
+                />
+              )}
+              {currentSection === 'etiquetas' && <UrgencyTagsCrud tags={urgencyTags} />}
+              {currentSection === 'usuarios' && (
+                <UsersCrud users={teamProfiles} roleDefinitions={roleDefinitions} />
+              )}
+              {currentSection === 'cargos' && <RolesCrud roles={roleDefinitions} />}
+            </Suspense>
           </main>
 
           <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3 px-6 text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1">
               <span>
-                <strong>SIG-Manut v3.0</strong> • Sistema Interno de Gestão - Manutenção • SENAI
+                <strong>SIG-Manut v3.1</strong> • Sistema Interno de Gestão - Manutenção • SENAI
                 Ourinhos (7.94)
               </span>
               <span>PSI v.05 & LGPD • Norma FR.7.94-36</span>

@@ -84,35 +84,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return DEMO_USERS.admin;
   });
 
-  const loadProfile = async (userId: string, fallbackEmail?: string) => {
+  const loadProfile = async (userId: string) => {
     if (!supabase) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', userId)
       .single();
 
-    if (data) {
-      setCurrentUser({
-        uid: data.id,
-        nome: data.nome,
-        cargo: data.cargo || undefined,
-        email: data.email,
-        nif: data.nif,
-        role: data.role as UserRole,
-        setor: data.setor || undefined,
-        especialidade: data.especialidade || undefined,
-        ativo: Boolean(data.ativo),
-      });
-    } else {
-      setCurrentUser({
-        uid: userId,
-        nome: fallbackEmail || 'Usuário SENAI',
-        email: fallbackEmail || '',
-        nif: '00000',
-        role: 'auxiliar',
-      });
+    if (error || !data || data.ativo === false) {
+      // Nunca concede role fallback quando o perfil está ausente ou inativo
+      await supabase.auth.signOut().catch(() => {});
+      setCurrentUser(null);
+      setIsLoadingAuth(false);
+      return;
     }
+
+    setCurrentUser({
+      uid: data.id,
+      nome: data.nome,
+      cargo: data.cargo || undefined,
+      email: data.email,
+      nif: data.nif,
+      role: data.role as UserRole,
+      setor: data.setor || undefined,
+      especialidade: data.especialidade || undefined,
+      ativo: Boolean(data.ativo),
+    });
     setIsLoadingAuth(false);
   };
 
@@ -121,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
-        loadProfile(data.session.user.id, data.session.user.email);
+        loadProfile(data.session.user.id);
       } else {
         setCurrentUser(null);
         setIsLoadingAuth(false);
@@ -130,7 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        loadProfile(session.user.id, session.user.email);
+        loadProfile(session.user.id);
       } else {
         setCurrentUser(null);
         setIsLoadingAuth(false);
@@ -150,11 +148,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
-        () => loadProfile(userId, currentUser.email)
+        () => loadProfile(userId)
       )
       .subscribe();
 
-    const onLocalRefresh = () => loadProfile(userId, currentUser.email);
+    const onLocalRefresh = () => loadProfile(userId);
     window.addEventListener('sigmanu:refresh:users', onLocalRefresh);
 
     return () => {
@@ -195,7 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshCurrentUser = async () => {
     if (isSupabaseConfigured && supabase && currentUser?.uid) {
-      await loadProfile(currentUser.uid, currentUser.email);
+      await loadProfile(currentUser.uid);
     }
   };
 

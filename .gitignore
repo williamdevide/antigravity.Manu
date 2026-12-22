@@ -7,14 +7,18 @@ node_modules/
 dist/
 build/
 
-# Environment files
+# Environment files & keys
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+!frontend/.env.example
 frontend/.env
 backend/.env
+*.pem
+*.key
+
+# Supabase CLI temp
+supabase/.temp/
 
 # Logs
 npm-debug.log*
@@ -33,4 +37,3 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea
-

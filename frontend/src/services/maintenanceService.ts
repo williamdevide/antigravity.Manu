@@ -731,19 +731,28 @@ export const MaintenanceService = {
       };
 
       fetchAll();
+      let debounceTimer: number | null = null;
+      const scheduleFetch = () => {
+        if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+        debounceTimer = window.setTimeout(() => {
+          debounceTimer = null;
+          fetchAll();
+        }, 300);
+      };
       const rt = supabase
-        .channel(`sigmanu_tickets_rt_${Date.now()}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_orders' }, fetchAll)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_assignees' }, fetchAll)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_photos' }, fetchAll)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'work_logs' }, fetchAll)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_materials' }, fetchAll)
+        .channel('sigmanu_tickets_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_orders' }, scheduleFetch)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_assignees' }, scheduleFetch)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_photos' }, scheduleFetch)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'work_logs' }, scheduleFetch)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_materials' }, scheduleFetch)
         .subscribe();
 
-      const onLocalRefresh = () => fetchAll();
+      const onLocalRefresh = () => scheduleFetch();
       window.addEventListener('sigmanu:refresh:tickets', onLocalRefresh);
 
       return () => {
+        if (debounceTimer !== null) window.clearTimeout(debounceTimer);
         supabase!.removeChannel(rt);
         window.removeEventListener('sigmanu:refresh:tickets', onLocalRefresh);
       };
@@ -989,7 +998,6 @@ export const MaintenanceService = {
         atualizadoEm: created.updated_at || agora,
       };
 
-      this.notifyBackendOpened(mapped);
       this.dispatchWebPush({
         targetRoles: ['supervisor', 'gestao', 'admin'],
         title: `Nova O.S. ${mapped.numeroOS}`,
@@ -1074,7 +1082,7 @@ export const MaintenanceService = {
     const agora = new Date().toISOString();
 
     if (isSupabaseConfigured && supabase) {
-      await supabase
+      const { error: updErr } = await supabase
         .from('service_orders')
         .update({
           necessidade_avaliada: payload.necessidadeAvaliada,
@@ -1087,16 +1095,19 @@ export const MaintenanceService = {
           triado_em: agora,
         })
         .eq('id', ticketId);
+      if (updErr) throw new Error(updErr.message);
 
-      await supabase.from('service_order_assignees').delete().eq('service_order_id', ticketId);
+      const { error: delErr } = await supabase.from('service_order_assignees').delete().eq('service_order_id', ticketId);
+      if (delErr) throw new Error(delErr.message);
       if (payload.tecnicos.length > 0) {
-        await supabase.from('service_order_assignees').insert(
+        const { error: insErr } = await supabase.from('service_order_assignees').insert(
           payload.tecnicos.map((t) => ({
             service_order_id: ticketId,
             profile_id: t.uid,
             assigned_by: supervisor.uid,
           }))
         );
+        if (insErr) throw new Error(insErr.message);
       }
 
       await supabase.from('in_app_notifications').insert({
@@ -1343,7 +1354,7 @@ export const MaintenanceService = {
 
     if (isSupabaseConfigured && supabase) {
       for (const iv of intervals) {
-        await supabase.from('work_logs').insert({
+        const { error: wlErr } = await supabase.from('work_logs').insert({
           service_order_id: ticketId,
           auxiliar_id: actor.uid,
           auxiliar_nome: actor.nome,
@@ -1352,6 +1363,7 @@ export const MaintenanceService = {
           hora_termino: iv.horaTermino,
           observacao: obs?.trim() || (nextStatus === 'aguardando_material' ? 'Pausado: aguardando peça/material' : 'Sessão pausada'),
         });
+        if (wlErr) throw new Error(`Falha ao contabilizar tempo: ${wlErr.message}`);
       }
 
       const { error } = await supabase
@@ -1464,7 +1476,7 @@ export const MaintenanceService = {
             'CONCLUSAO',
             i
           );
-          await supabase.from('service_order_photos').insert({
+          const { error: phErr } = await supabase.from('service_order_photos').insert({
             service_order_id: ticketId,
             etapa: 'CONCLUSAO',
             storage_path: storagePath,
@@ -1472,12 +1484,13 @@ export const MaintenanceService = {
             mime_type: 'image/jpeg',
             created_by_name: actorNome,
           });
+          if (phErr) throw new Error(`Falha ao salvar foto de conclusão: ${phErr.message}`);
         }
       }
 
       // 2) Contabiliza automaticamente o tempo do cronômetro em work_logs
       for (const iv of intervals) {
-        await supabase.from('work_logs').insert({
+        const { error: wlErr } = await supabase.from('work_logs').insert({
           service_order_id: ticketId,
           auxiliar_id: actorUid || null,
           auxiliar_nome: actorNome,
@@ -1486,6 +1499,7 @@ export const MaintenanceService = {
           hora_termino: iv.horaTermino,
           observacao: 'Contabilizado automaticamente pelo cronômetro',
         });
+        if (wlErr) throw new Error(`Falha ao contabilizar HHT: ${wlErr.message}`);
       }
 
       // 3) Encerra execução e envia para conferência do supervisor
@@ -1578,7 +1592,7 @@ export const MaintenanceService = {
     const novoStatus: TicketStatus = statusAvaliacao === 'APROVADO' ? 'finalizado' : 'reprovado';
 
     if (isSupabaseConfigured && supabase) {
-      await supabase
+      const { error: valErr } = await supabase
         .from('service_orders')
         .update({
           status: novoStatus,
@@ -1588,10 +1602,9 @@ export const MaintenanceService = {
           aprovado_por_nome: supervisor.nome,
           aprovado_por_nif: supervisor.nif,
           aprovado_em: agora,
-          email_aprovacao_enviado: statusAvaliacao === 'APROVADO',
-          notificado_em: statusAvaliacao === 'APROVADO' ? agora : null,
         })
         .eq('id', ticketId);
+      if (valErr) throw new Error(valErr.message);
 
       await supabase.from('in_app_notifications').insert({
         service_order_id: ticketId,
@@ -2534,10 +2547,10 @@ export const MaintenanceService = {
     return readStorage<NotificationSettings>(KEYS.settings, INITIAL_SETTINGS);
   },
 
-  saveSettings(settings: NotificationSettings) {
+  async saveSettings(settings: NotificationSettings): Promise<{ ok: boolean; error?: string }> {
     localStorage.setItem(KEYS.settings, JSON.stringify(settings));
     if (isSupabaseConfigured && supabase) {
-      supabase.from('notification_settings').upsert({
+      const { error } = await supabase.from('notification_settings').upsert({
         id: 1,
         emails_gestao: settings.emailsGestao,
         emails_supervisores: settings.emailsSupervisores,
@@ -2545,6 +2558,10 @@ export const MaintenanceService = {
         enviar_ao_finalizar: settings.enviarAoFinalizar,
         notificar_auxiliares_na_designacao: settings.notificarAuxiliaresNaDesignacao,
       });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
     }
+    return { ok: true };
   },
 };

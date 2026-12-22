@@ -1,11 +1,24 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = [
+  "https://sig-manu-senai-ourinhos.vercel.app",
+  "http://localhost:5173",
+  "http://localhost:4173",
+];
+
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  const isAllowed =
+    ALLOWED_ORIGINS.includes(origin) ||
+    /^https:\/\/sig-manu-senai-ourinhos[a-z0-9-]*\.vercel\.app$/i.test(origin);
+  return {
+    "Access-Control-Allow-Origin": isAllowed ? origin : ALLOWED_ORIGINS[0],
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 
 interface EmailRequest {
   evento: "ABERTURA" | "EXECUCAO_CONCLUIDA" | "APROVADA" | "TESTE";
@@ -23,12 +36,23 @@ function escapeHtml(text?: string | null): string {
     .replace(/'/g, "&#39;");
 }
 
+function safeHttpsUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:") return parsed.toString();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function uniqEmails(list: Array<string | null | undefined>): string[] {
   return Array.from(
     new Set(
       list
         .map((e) => (e || "").trim().toLowerCase())
-        .filter((e) => e.length > 3 && e.includes("@")),
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
     ),
   );
 }
@@ -96,7 +120,7 @@ function buildHtmlEmail(opts: {
       ${opts.extraHtml || ""}
     </div>
     <div style="background:#f8fafc;padding:14px 24px;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;color:#64748b;">
-      SIG-Manut v3.0 • Sistema Interno de Gestão - Manutenção • SENAI Ourinhos (7.94)
+      SIG-Manut v3.1 • Sistema Interno de Gestão - Manutenção • SENAI Ourinhos (7.94)
     </div>
   </div>
 </body>
@@ -120,31 +144,26 @@ async function sendViaProvider(
           Authorization: `Bearer ${resendKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          from: fromAddress,
-          to,
-          subject,
-          html,
-        }),
+        body: JSON.stringify({ from: fromAddress, to, subject, html }),
       });
       const text = await resp.text();
       if (resp.ok) {
-        return { ok: true, status: "sent", provider: "resend", detalhe: text.slice(0, 300) };
+        return { ok: true, status: "sent", provider: "resend", detalhe: text.slice(0, 200) };
       }
-      return { ok: false, status: "error", provider: "resend", detalhe: `HTTP ${resp.status}: ${text.slice(0, 300)}` };
-    } catch (err: any) {
-      return { ok: false, status: "error", provider: "resend", detalhe: err?.message || "Falha Resend" };
+      return { ok: false, status: "error", provider: "resend", detalhe: `HTTP ${resp.status}` };
+    } catch {
+      return { ok: false, status: "error", provider: "resend", detalhe: "Falha de comunicação com Resend" };
     }
   }
 
   const smtpHost = Deno.env.get("SMTP_HOST");
   const smtpUser = Deno.env.get("SMTP_USER");
   const smtpPass = Deno.env.get("SMTP_PASS");
-  const smtpPort = Number(Deno.env.get("SMTP_PORT") || "587");
+  const smtpPort = Number(Deno.env.get("SMTP_PORT") || "465");
 
   if (smtpHost && smtpUser && smtpPass) {
     try {
-      const nodemailer = (await import("npm:nodemailer@6.9.16")).default;
+      const nodemailer = (await import("npm:nodemailer@11.0.1")).default;
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port: smtpPort,
@@ -158,8 +177,8 @@ async function sendViaProvider(
         html,
       });
       return { ok: true, status: "sent", provider: "smtp", detalhe: String(info.messageId || "ok") };
-    } catch (err: any) {
-      return { ok: false, status: "error", provider: "smtp", detalhe: err?.message || "Falha SMTP" };
+    } catch {
+      return { ok: false, status: "error", provider: "smtp", detalhe: "Falha no envio SMTP" };
     }
   }
 
@@ -167,11 +186,12 @@ async function sendViaProvider(
     ok: true,
     status: "awaiting_provider",
     provider: "none",
-    detalhe: "Configure RESEND_API_KEY ou SMTP_HOST/SMTP_USER/SMTP_PASS nos Secrets da Edge Function send-os-email no Supabase.",
+    detalhe: "Configure RESEND_API_KEY ou SMTP_* nos Secrets da Edge Function send-os-email no Supabase.",
   };
 }
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -190,42 +210,40 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Caso TESTE: exige JWT de admin/gestao/supervisor
-    if (evento === "TESTE") {
-      const authHeader = req.headers.get("Authorization") || "";
-      if (!authHeader.startsWith("Bearer ")) {
-        return new Response(
-          JSON.stringify({ ok: false, error: "Autenticação necessária para teste de e-mail." }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
+    // Resolve chamador autenticado (e exige ativo = true)
+    let caller: { id: string; role: string; email: string; nome: string } | null = null;
+    const authHeader = req.headers.get("Authorization") || "";
+    if (authHeader.startsWith("Bearer ")) {
       const { data: userData } = await admin.auth.getUser(authHeader.slice(7));
-      if (!userData?.user?.id) {
-        return new Response(
-          JSON.stringify({ ok: false, error: "Sessão inválida." }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
+      if (userData?.user?.id) {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("id, role, email, nome, ativo")
+          .eq("id", userData.user.id)
+          .maybeSingle();
+        if (prof && prof.ativo) {
+          caller = { id: prof.id, role: prof.role, email: prof.email, nome: prof.nome };
+        }
       }
-      const { data: prof } = await admin
-        .from("profiles")
-        .select("role, email, nome")
-        .eq("id", userData.user.id)
-        .single();
-      if (!prof || !["admin", "gestao", "supervisor"].includes(prof.role)) {
+    }
+
+    // TESTE exige JWT ativo de admin/gestao/supervisor
+    if (evento === "TESTE") {
+      if (!caller || !["admin", "gestao", "supervisor"].includes(caller.role)) {
         return new Response(
           JSON.stringify({ ok: false, error: "Acesso restrito à Gestão/Supervisão/Admin." }),
-          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          { status: caller ? 403 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
 
-      const to = uniqEmails([body.testEmail || prof.email]);
+      const to = uniqEmails([body.testEmail || caller.email]);
       const subject = "[SIG-Manut] Teste de Configuração de E-mail — SENAI Ourinhos";
       const html = buildHtmlEmail({
         badge: "Teste de Envio",
         badgeBg: "#dbeafe",
         badgeColor: "#1e40af",
         headline: "E-mail Operacional Confirmado",
-        intro: `Olá <strong>${escapeHtml(prof.nome)}</strong>, este é um disparo de teste do <strong>SIG-Manut</strong>.`,
+        intro: `Olá <strong>${escapeHtml(caller.nome)}</strong>, este é um disparo de teste do <strong>SIG-Manut</strong>.`,
         details: [
           { label: "Destinatário", value: to.join(", ") },
           { label: "Data / Hora", value: new Date().toLocaleString("pt-BR") },
@@ -249,17 +267,29 @@ Deno.serve(async (req: Request) => {
           ok: res.ok,
           status: res.status,
           provider: res.provider,
-          recipients: to,
           message:
             res.status === "sent"
-              ? `E-mail de teste enviado para ${to.join(", ")}.`
+              ? "E-mail de teste enviado com sucesso."
               : res.detalhe,
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    // Demais eventos: exige ticketId existente no banco (anti-open-relay)
+    // Eventos autenticados obrigatórios
+    if (evento === "EXECUCAO_CONCLUIDA" && (!caller || !["auxiliar", "supervisor", "admin"].includes(caller.role))) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Não autorizado." }),
+        { status: caller ? 403 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    if (evento === "APROVADA" && (!caller || !["supervisor", "admin"].includes(caller.role))) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Apenas Supervisão/Admin pode notificar aprovação." }),
+        { status: caller ? 403 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     if (!body.ticketId) {
       return new Response(
         JSON.stringify({ ok: false, error: "ticketId é obrigatório." }),
@@ -285,6 +315,29 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // Idempotência / validação de estado
+    if (evento === "ABERTURA") {
+      const ageMs = Date.now() - new Date(order.created_at).getTime();
+      if (order.email_abertura_enviado || ageMs > 15 * 60 * 1000) {
+        return new Response(
+          JSON.stringify({ ok: true, status: "skipped", message: "Notificação já enviada ou fora da janela." }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
+    if (evento === "EXECUCAO_CONCLUIDA" && order.status !== "aguardando_aprovacao") {
+      return new Response(
+        JSON.stringify({ ok: true, status: "skipped", message: "O.S. não está aguardando aprovação." }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    if (evento === "APROVADA" && (order.status !== "finalizado" || order.email_aprovacao_enviado)) {
+      return new Response(
+        JSON.stringify({ ok: true, status: "skipped", message: "O.S. não finalizada ou já notificada." }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const { data: settings } = await admin
       .from("notification_settings")
       .select("*")
@@ -305,19 +358,16 @@ Deno.serve(async (req: Request) => {
     const solicitanteEmails = uniqEmails([order.solicitante_email]);
 
     const workLogs = Array.isArray(order.work_logs) ? order.work_logs : [];
-    const totalHHT = workLogs.reduce(
-      (acc: number, w: any) => acc + Number(w.horas_trabalhadas || 0),
-      0,
-    );
+    const totalHHT = workLogs.reduce((acc: number, w: any) => acc + Number(w.horas_trabalhadas || 0), 0);
     const photos = Array.isArray(order.service_order_photos) ? order.service_order_photos : [];
     const fotosDepois = photos.filter((p: any) => p.etapa === "CONCLUSAO" || p.etapa === "EXECUCAO");
 
-    const results: Array<{ target: string; status: string; recipients: string[]; detalhe: string }> = [];
+    const results: Array<{ target: string; status: string }> = [];
 
     if (evento === "ABERTURA") {
       if (settings && settings.enviar_na_abertura === false) {
         return new Response(
-          JSON.stringify({ ok: true, status: "skipped", message: "Envio na abertura desativado." }),
+          JSON.stringify({ ok: true, status: "skipped" }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
@@ -341,7 +391,7 @@ Deno.serve(async (req: Request) => {
       });
 
       const res = await sendViaProvider(to, subject, html);
-      results.push({ target: "supervisao_gestao", status: res.status, recipients: to, detalhe: res.detalhe });
+      results.push({ target: "supervisao_gestao", status: res.status });
       await admin.from("email_dispatch_logs").insert({
         service_order_id: order.id,
         evento,
@@ -375,7 +425,7 @@ Deno.serve(async (req: Request) => {
       });
 
       const res = await sendViaProvider(to, subject, html);
-      results.push({ target: "supervisao", status: res.status, recipients: to, detalhe: res.detalhe });
+      results.push({ target: "supervisao", status: res.status });
       await admin.from("email_dispatch_logs").insert({
         service_order_id: order.id,
         evento,
@@ -388,23 +438,26 @@ Deno.serve(async (req: Request) => {
     } else if (evento === "APROVADA") {
       if (settings && settings.enviar_ao_finalizar === false) {
         return new Response(
-          JSON.stringify({ ok: true, status: "skipped", message: "Envio ao finalizar desativado." }),
+          JSON.stringify({ ok: true, status: "skipped" }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
 
+      const validLinks = fotosDepois
+        .map((p: any) => safeHttpsUrl(p.public_url))
+        .filter((u: string | null): u is string => Boolean(u))
+        .slice(0, 4);
+
       const fotosLinksHtml =
-        fotosDepois.length > 0
-          ? `<div style="margin-top:12px;"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:6px;">Evidências Fotográficas (Depois)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${fotosDepois
-              .slice(0, 4)
+        validLinks.length > 0
+          ? `<div style="margin-top:12px;"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:6px;">Evidências Fotográficas (Depois)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${validLinks
               .map(
-                (p: any) =>
-                  `<a href="${escapeHtml(p.public_url)}" target="_blank" style="display:inline-block;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;color:#004B8D;text-decoration:none;font-weight:700;">Ver Foto</a>`,
+                (u: string) =>
+                  `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;color:#004B8D;text-decoration:none;font-weight:700;">Ver Foto</a>`,
               )
               .join("")}</div></div>`
           : "";
 
-      // 1) E-mail ao Solicitante
       if (solicitanteEmails.length > 0) {
         const subjectSol = `[SIG-Manut] Sua O.S. ${order.numero_os} foi Finalizada e Aprovada`;
         const htmlSol = buildHtmlEmail({
@@ -425,7 +478,7 @@ Deno.serve(async (req: Request) => {
           extraHtml: fotosLinksHtml,
         });
         const rSol = await sendViaProvider(solicitanteEmails, subjectSol, htmlSol);
-        results.push({ target: "solicitante", status: rSol.status, recipients: solicitanteEmails, detalhe: rSol.detalhe });
+        results.push({ target: "solicitante", status: rSol.status });
         await admin.from("email_dispatch_logs").insert({
           service_order_id: order.id,
           evento: "APROVADA_SOLICITANTE",
@@ -437,7 +490,6 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      // 2) E-mail à Supervisão + Gestão
       const staffEmails = uniqEmails([...supEmails, ...gestaoEmails]);
       if (staffEmails.length > 0) {
         const subjectStaff = `[SIG-Manut] O.S. Finalizada — ${order.numero_os} (${order.environment_nome})`;
@@ -459,7 +511,7 @@ Deno.serve(async (req: Request) => {
           extraHtml: fotosLinksHtml,
         });
         const rStaff = await sendViaProvider(staffEmails, subjectStaff, htmlStaff);
-        results.push({ target: "supervisao_gestao", status: rStaff.status, recipients: staffEmails, detalhe: rStaff.detalhe });
+        results.push({ target: "supervisao_gestao", status: rStaff.status });
         await admin.from("email_dispatch_logs").insert({
           service_order_id: order.id,
           evento: "APROVADA_SUPERVISAO_GESTAO",
@@ -474,20 +526,18 @@ Deno.serve(async (req: Request) => {
       const anySent = results.some((r) => r.status === "sent");
       await admin
         .from("service_orders")
-        .update({
-          email_aprovacao_enviado: anySent,
-          notificado_em: new Date().toISOString(),
-        })
+        .update({ email_aprovacao_enviado: anySent, notificado_em: new Date().toISOString() })
         .eq("id", order.id);
     }
 
+    // Não expõe lista de e-mails (PII) na resposta HTTP
     return new Response(
       JSON.stringify({ ok: true, results }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
-  } catch (err: any) {
+  } catch {
     return new Response(
-      JSON.stringify({ ok: false, error: err?.message || "Erro interno no send-os-email." }),
+      JSON.stringify({ ok: false, error: "Erro interno ao processar envio de e-mail." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

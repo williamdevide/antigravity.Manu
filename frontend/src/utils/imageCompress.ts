@@ -1,3 +1,13 @@
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
+const MAX_INPUT_BYTES = 15 * 1024 * 1024; // 15 MB antes da compressão
+
 /**
  * Comprime imagens no navegador antes de enviar ao Supabase Storage ou armazenar em fallback local.
  * Reduz uso de banda em redes móveis nos laboratórios e oficinas.
@@ -7,6 +17,13 @@ export async function compressImageFile(
   maxWidth = 1280,
   quality = 0.78
 ): Promise<{ blob: Blob; dataUrl: string }> {
+  if (file.type && !ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase())) {
+    throw new Error('Formato não suportado. Envie uma imagem JPEG, PNG ou WebP.');
+  }
+  if (file.size > MAX_INPUT_BYTES) {
+    throw new Error('A imagem excede o limite de 15 MB. Tire uma foto em resolução menor.');
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Falha ao ler arquivo de imagem.'));
