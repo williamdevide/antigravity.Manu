@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
       }
       const { data: order } = await admin
         .from("service_orders")
-        .select("id, numero_os, environment_nome, categoria, created_at")
+        .select("id, numero_os, environment_nome, categoria, residuos_tipos, created_at")
         .eq("id", payload.ticketId)
         .maybeSingle();
 
@@ -97,8 +97,25 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      finalTitle = `Nova O.S. ${order.numero_os}`;
-      finalBody = `${order.environment_nome} (${String(order.categoria).replace("_", " ")}) aberta via QR Code.`;
+      if (order.categoria === "COLETA_RESIDUOS") {
+        const residuos =
+          Array.isArray(order.residuos_tipos) && order.residuos_tipos.length > 0
+            ? order.residuos_tipos.join(", ")
+            : "Coleta de Resíduos";
+        finalTitle = `Nova Coleta de Resíduos ${order.numero_os}`;
+        finalBody = `${order.environment_nome} — ${residuos} (aberta via QR Code).`.slice(0, 240);
+      } else {
+        const catLabel =
+          order.categoria === "PREDIAL"
+            ? "Predial"
+            : order.categoria === "EQUIPAMENTO"
+            ? "Equipamento"
+            : order.categoria === "UNIDADE_MOVEL"
+            ? "Unidade Móvel"
+            : String(order.categoria).replace("_", " ");
+        finalTitle = `Nova O.S. ${order.numero_os}`;
+        finalBody = `${order.environment_nome} (${catLabel}) aberta via QR Code.`.slice(0, 240);
+      }
       finalUrl = "/";
       finalRoles = ["supervisor", "gestao", "admin"];
       excludeId = undefined;
