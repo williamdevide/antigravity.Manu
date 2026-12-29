@@ -83,6 +83,10 @@ CREATE INDEX IF NOT EXISTS idx_service_orders_residuos_tipos
 
 -- Remove constraints CHECK antigas sobre categoria e finalidade independentemente
 -- do nome atribuído pelo PostgreSQL na criação inicial (001_initial_schema.sql).
+-- Obs.: em regex POSIX do PostgreSQL, word boundary é \y (não \b, que é backspace).
+ALTER TABLE public.service_orders DROP CONSTRAINT IF EXISTS service_orders_categoria_check;
+ALTER TABLE public.service_orders DROP CONSTRAINT IF EXISTS service_orders_finalidade_check;
+
 DO $$
 DECLARE
   r record;
@@ -95,7 +99,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND t.relname = 'service_orders'
       AND c.contype = 'c'
-      AND pg_get_constraintdef(c.oid) ~* '\bcategoria\b'
+      AND pg_get_constraintdef(c.oid) ~* '\ycategoria\y'
   LOOP
     EXECUTE format('ALTER TABLE public.service_orders DROP CONSTRAINT IF EXISTS %I', r.conname);
   END LOOP;
@@ -108,7 +112,7 @@ BEGIN
     WHERE n.nspname = 'public'
       AND t.relname = 'service_orders'
       AND c.contype = 'c'
-      AND pg_get_constraintdef(c.oid) ~* '\bfinalidade\b'
+      AND pg_get_constraintdef(c.oid) ~* '\yfinalidade\y'
   LOOP
     EXECUTE format('ALTER TABLE public.service_orders DROP CONSTRAINT IF EXISTS %I', r.conname);
   END LOOP;
