@@ -3,6 +3,7 @@ import {
   Ticket,
   RoomEnvironment,
   UrgencyTag,
+  WasteType,
   NotificationSettings,
   MaterialItem,
   TicketStatus,
@@ -27,7 +28,7 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
 ];
 
 // Event bus interno para atualização instantânea em 0ms na mesma aba (sem F5)
-function emitRefresh(topic: 'tickets' | 'rooms' | 'tags' | 'users' | 'roles' | 'cleanings' | 'notifications') {
+function emitRefresh(topic: 'tickets' | 'rooms' | 'tags' | 'wasteTypes' | 'users' | 'roles' | 'cleanings' | 'notifications') {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(`sigmanu:refresh:${topic}`));
   }
@@ -47,6 +48,19 @@ export const DEFAULT_URGENCY_TAGS: UrgencyTag[] = [
   { id: 'tag-predial', nome: 'Predial / Estrutural', slug: 'predial-estrutural', corHex: '#475569', nivel: 2, slaHoras: 72 },
   { id: 'tag-compra', nome: 'Aguardando Compra', slug: 'aguardando-compra', corHex: '#7c3aed', nivel: 2, slaHoras: null },
   { id: 'tag-prev', nome: 'Preventiva Programada', slug: 'preventiva-programada', corHex: '#059669', nivel: 1, slaHoras: 168 },
+];
+
+export const DEFAULT_WASTE_TYPES: WasteType[] = [
+  { id: 'res-cobre', nome: 'Cobre', slug: 'cobre', corHex: '#b45309', perigoso: false, ordem: 1, ativo: true },
+  { id: 'res-latao', nome: 'Latão', slug: 'latao', corHex: '#ca8a04', perigoso: false, ordem: 2, ativo: true },
+  { id: 'res-bronze', nome: 'Bronze', slug: 'bronze', corHex: '#9a3412', perigoso: false, ordem: 3, ativo: true },
+  { id: 'res-aluminio', nome: 'Alumínio', slug: 'aluminio', corHex: '#64748b', perigoso: false, ordem: 4, ativo: true },
+  { id: 'res-aco-carbono', nome: 'Aço carbono', slug: 'aco-carbono', corHex: '#334155', perigoso: false, ordem: 5, ativo: true },
+  { id: 'res-fios-cobre', nome: 'Fios de cobre', slug: 'fios-de-cobre', corHex: '#d97706', perigoso: false, ordem: 6, ativo: true },
+  { id: 'res-contaminados', nome: 'Resíduos contaminados e perigosos', slug: 'residuos-contaminados-perigosos', corHex: '#b01020', perigoso: true, ordem: 7, ativo: true },
+  { id: 'res-ponta-eletrodo', nome: 'Ponta de eletrodo', slug: 'ponta-de-eletrodo', corHex: '#0284c7', perigoso: false, ordem: 8, ativo: true },
+  { id: 'res-disco-corte', nome: 'Disco de corte', slug: 'disco-de-corte', corHex: '#475569', perigoso: false, ordem: 9, ativo: true },
+  { id: 'res-avental-luva', nome: 'Avental e luva de couro', slug: 'avental-luva-couro', corHex: '#78350f', perigoso: false, ordem: 10, ativo: true },
 ];
 
 export const INITIAL_ROOMS: RoomEnvironment[] = [
@@ -513,6 +527,159 @@ export const INITIAL_TICKETS: Ticket[] = [
     criadoEm: isoDaysAgo(6, 2),
     atualizadoEm: isoDaysAgo(4, 6),
   },
+  {
+    id: 'os-demo-0006',
+    numeroOS: 'FR.7.94-36/2026-0006',
+    categoria: 'COLETA_RESIDUOS',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'COLETA',
+    prioridade: 'MEDIA',
+    status: 'novo',
+    etiquetas: [],
+    residuosTipos: ['Cobre', 'Fios de cobre'],
+    solicitante: {
+      nome: 'Instrutor Demo (Oficina)',
+      nif: '42006',
+      email: 'instrutor.oficina@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'oficina-mecanica',
+      codigo: 'OF-MEC',
+      localNome: 'Oficina de Ajustagem Mecânica e Solda',
+      bloco: 'Bloco A - Térreo',
+      setor: 'Metalmecânica',
+    },
+    descricao: 'Aparas e sobras de fios de cobre separadas em caçamba identificada.',
+    fotosAvaria: [],
+    tecnicosDesignados: [],
+    materiais: [],
+    workLogs: [],
+    totalHHT: 0,
+    criadoEm: isoDaysAgo(0, 2),
+    atualizadoEm: isoDaysAgo(0, 2),
+  },
+  {
+    id: 'os-demo-0007',
+    numeroOS: 'FR.7.94-36/2026-0007',
+    categoria: 'COLETA_RESIDUOS',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'COLETA',
+    prioridade: 'ALTA',
+    status: 'em_execucao',
+    etiquetas: [],
+    residuosTipos: ['Ponta de eletrodo', 'Disco de corte'],
+    solicitante: {
+      nome: 'Instrutor Demo (Soldagem)',
+      nif: '41007',
+      email: 'instrutor.solda@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'unidade-movel-01',
+      codigo: 'UM-01',
+      localNome: 'Unidade Móvel de Soldagem e Mecânica',
+      bloco: 'Externo / Itinerante',
+      setor: 'Unidades Móveis',
+      isUnidadeMovel: true,
+    },
+    descricao: '',
+    fotosAvaria: [],
+    planejamento: {
+      dataPlanejada: dateDaysAgo(0),
+      tempoEstimadoHoras: 1,
+      atribuidoPor: 'Supervisor de Manutenção',
+      triadoEm: isoDaysAgo(0, 5),
+    },
+    tecnicosDesignados: [{ uid: 'aux_02', nome: 'Auxiliar Manutenção B', nif: '90012' }],
+    materiais: [],
+    workLogs: [
+      {
+        id: 'wl_demo_coleta_1',
+        ticketId: 'os-demo-0007',
+        auxiliarUid: 'aux_02',
+        auxiliarNome: 'Auxiliar Manutenção B',
+        dataExecucao: dateDaysAgo(0),
+        horaInicio: '09:00',
+        horaTermino: '09:30',
+        horasTrabalhadas: 0.5,
+        observacao: 'Coleta e segregação no abrigo de resíduos.',
+      },
+    ],
+    totalHHT: 0.5,
+    execucao: {
+      dataInicio: isoDaysAgo(0, 1),
+      emAndamentoDesde: isoDaysAgo(0, 1),
+      iniciadoPorUid: 'aux_02',
+      iniciadoPorNome: 'Auxiliar Manutenção B',
+    },
+    criadoEm: isoDaysAgo(1, 2),
+    atualizadoEm: isoDaysAgo(0, 1),
+  },
+  {
+    id: 'os-demo-0008',
+    numeroOS: 'FR.7.94-36/2026-0008',
+    categoria: 'COLETA_RESIDUOS',
+    tipoAtendimento: 'INTERNO',
+    finalidade: 'COLETA',
+    prioridade: 'ALTA',
+    status: 'finalizado',
+    etiquetas: [],
+    residuosTipos: ['Resíduos contaminados e perigosos'],
+    solicitante: {
+      nome: 'Docente Demo (Usinagem)',
+      nif: '48008',
+      email: 'docente.cnc@sp.senai.br',
+    },
+    ambiente: {
+      localId: 'sala-01-cnc',
+      codigo: 'SL-01',
+      localNome: 'Laboratório de Usinagem CNC',
+      bloco: 'Bloco A - Superior',
+      setor: 'Mecânica de Precisão',
+    },
+    descricao: 'Estopas e recipientes contaminados com óleo solúvel.',
+    fotosAvaria: [],
+    tecnicosDesignados: [{ uid: 'aux_03', nome: 'Auxiliar Manutenção C', nif: '90013' }],
+    materiais: [],
+    workLogs: [
+      {
+        id: 'wl_demo_coleta_2',
+        ticketId: 'os-demo-0008',
+        auxiliarUid: 'aux_03',
+        auxiliarNome: 'Auxiliar Manutenção C',
+        dataExecucao: dateDaysAgo(2),
+        horaInicio: '14:00',
+        horaTermino: '14:45',
+        horasTrabalhadas: 0.75,
+        observacao: 'Recolhimento com EPI adequado para tambor homologado.',
+      },
+    ],
+    totalHHT: 0.75,
+    execucao: {
+      dataInicio: isoDaysAgo(2, 3),
+      dataConclusao: isoDaysAgo(2, 2),
+      relatoTecnico: 'Material acondicionado e encaminhado para destinação controlada.',
+      fotosConclusao: [],
+    },
+    avaliacao: {
+      status: 'APROVADO',
+      observacoes: 'Coleta conferida e aprovada.',
+      validadoPor: {
+        uid: 'sup_01',
+        nome: 'Supervisor de Manutenção',
+        nif: '11001',
+        email: 'manutencao.ourinhos@sp.senai.br',
+        validadoEm: isoDaysAgo(2, 1),
+      },
+    },
+    notificacao: {
+      emailAberturaEnviado: true,
+      emailEnviadoSolicitante: true,
+      emailEnviadoDirecao: true,
+      enviadoEm: isoDaysAgo(2, 1),
+    },
+    criadoEm: isoDaysAgo(3, 1),
+    atualizadoEm: isoDaysAgo(2, 1),
+  },
 ];
 
 // =============================================================================
@@ -523,6 +690,7 @@ const KEYS = {
   tickets: 'sigmanu_v2_tickets',
   rooms: 'sigmanu_v2_rooms',
   tags: 'sigmanu_v2_tags',
+  wasteTypes: 'sigmanu_v2_waste_types',
   users: 'sigmanu_v2_users',
   roles: 'sigmanu_v2_roles',
   cleanings: 'sigmanu_v2_cleanings',
@@ -616,6 +784,7 @@ function mapSupabaseTicket(row: any): Ticket {
     prioridade: row.prioridade,
     status: row.status === 'triagem' ? 'novo' : row.status,
     etiquetas: Array.isArray(row.etiquetas) ? row.etiquetas : [],
+    residuosTipos: Array.isArray(row.residuos_tipos) ? row.residuos_tipos : [],
     necessidadeAvaliada: row.necessidade_avaliada || undefined,
     solicitante: {
       nome: row.solicitante_nome,
@@ -629,7 +798,7 @@ function mapSupabaseTicket(row: any): Ticket {
       bloco: row.environment_bloco,
       setor: row.environment_setor,
     },
-    descricao: row.descricao,
+    descricao: row.descricao || '',
     fotosAvaria,
     planejamento: {
       dataPlanejada: row.data_planejada || undefined,
@@ -764,8 +933,16 @@ export const MaintenanceService = {
         callback(event.data.payload);
       }
     };
+    // BroadcastChannel não notifica a própria aba; este listener garante refresh em 0ms no modo local
+    const onLocalRefresh = () => {
+      callback(readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS));
+    };
     channel?.addEventListener('message', onMessage);
-    return () => channel?.removeEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:tickets', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:tickets', onLocalRefresh);
+    };
   },
 
   subscribeRooms(callback: (rooms: RoomEnvironment[]) => void): () => void {
@@ -842,8 +1019,11 @@ export const MaintenanceService = {
         .channel('sigmanu_notif_rt')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'in_app_notifications' }, fetchNotifs)
         .subscribe();
+      const onLocalRefresh = () => fetchNotifs();
+      window.addEventListener('sigmanu:refresh:notifications', onLocalRefresh);
       return () => {
         supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:notifications', onLocalRefresh);
       };
     }
 
@@ -853,8 +1033,15 @@ export const MaintenanceService = {
         callback(event.data.payload);
       }
     };
+    const onLocalRefresh = () => {
+      callback(readStorage<InAppNotification[]>(KEYS.notifications, []));
+    };
     channel?.addEventListener('message', onMessage);
-    return () => channel?.removeEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:notifications', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:notifications', onLocalRefresh);
+    };
   },
 
   async getTeamProfiles(): Promise<UserProfile[]> {
@@ -916,8 +1103,13 @@ export const MaintenanceService = {
     room: RoomEnvironment;
     descricao: string;
     fotosDataUrls: string[];
+    residuosTipos?: string[];
   }): Promise<Ticket> {
     const agora = new Date().toISOString();
+    const isColeta = input.categoria === 'COLETA_RESIDUOS';
+    const residuosTipos = isColeta ? (input.residuosTipos || []).map((r) => r.trim()).filter(Boolean) : [];
+    const finalidadeEfetiva: FinalidadeServico = isColeta ? 'COLETA' : input.finalidade;
+    const descricaoEfetiva = isColeta ? (input.descricao || '').trim() : input.descricao;
 
     if (isSupabaseConfigured && supabase) {
       // Usa RPC SECURITY DEFINER para permitir abertura anônima via QR Code
@@ -933,13 +1125,14 @@ export const MaintenanceService = {
         p_equipamento_patrimonio: input.equipamento?.patrimonio || null,
         p_equipamento_serie: input.equipamento?.serie || null,
         p_tipo_atendimento: input.tipoAtendimento,
-        p_finalidade: input.finalidade,
+        p_finalidade: finalidadeEfetiva,
         p_prioridade: input.prioridade,
         p_solicitante_nome: input.solicitante.nome,
         p_solicitante_nif: input.solicitante.nif,
         p_solicitante_email: input.solicitante.email,
-        p_descricao: input.descricao,
+        p_descricao: descricaoEfetiva,
         p_fotos_count: input.fotosDataUrls.length,
+        p_residuos_tipos: residuosTipos,
       });
 
       if (error || !created?.id) {
@@ -975,10 +1168,11 @@ export const MaintenanceService = {
         categoria: input.categoria,
         equipamento: input.equipamento,
         tipoAtendimento: input.tipoAtendimento,
-        finalidade: input.finalidade,
+        finalidade: finalidadeEfetiva,
         prioridade: input.prioridade,
         status: 'novo',
         etiquetas: [],
+        residuosTipos,
         solicitante: input.solicitante,
         ambiente: {
           localId: input.room.id,
@@ -988,7 +1182,7 @@ export const MaintenanceService = {
           setor: input.room.setor,
           isUnidadeMovel: input.room.isUnidadeMovel,
         },
-        descricao: input.descricao,
+        descricao: descricaoEfetiva,
         fotosAvaria: uploadedUrls.length > 0 ? uploadedUrls : input.fotosDataUrls,
         tecnicosDesignados: [],
         materiais: [],
@@ -1000,8 +1194,10 @@ export const MaintenanceService = {
 
       this.dispatchWebPush({
         targetRoles: ['supervisor', 'gestao', 'admin'],
-        title: `Nova O.S. ${mapped.numeroOS}`,
-        body: `${mapped.ambiente.localNome} (${mapped.categoria.replace('_', ' ')}) aberta via QR Code.`,
+        title: isColeta ? `Nova Coleta de Resíduos ${mapped.numeroOS}` : `Nova O.S. ${mapped.numeroOS}`,
+        body: isColeta
+          ? `${mapped.ambiente.localNome} — ${residuosTipos.join(', ')}.`
+          : `${mapped.ambiente.localNome} (${mapped.categoria.replace('_', ' ')}) aberta via QR Code.`,
         ticketId: mapped.id,
       });
       this.dispatchOsEmail('ABERTURA', mapped.id);
@@ -1018,10 +1214,11 @@ export const MaintenanceService = {
       categoria: input.categoria,
       equipamento: input.equipamento,
       tipoAtendimento: input.tipoAtendimento,
-      finalidade: input.finalidade,
+      finalidade: finalidadeEfetiva,
       prioridade: input.prioridade,
       status: 'novo',
       etiquetas: [],
+      residuosTipos,
       solicitante: input.solicitante,
       ambiente: {
         localId: input.room.id,
@@ -1031,7 +1228,7 @@ export const MaintenanceService = {
         setor: input.room.setor,
         isUnidadeMovel: input.room.isUnidadeMovel,
       },
-      descricao: input.descricao,
+      descricao: descricaoEfetiva,
       fotosAvaria: input.fotosDataUrls,
       tecnicosDesignados: [],
       materiais: [],
@@ -1044,18 +1241,26 @@ export const MaintenanceService = {
     tickets.unshift(novo);
     writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
 
+    const notifTitle = isColeta ? `Nova Coleta de Resíduos ${novo.numeroOS}` : `Nova O.S. ${novo.numeroOS}`;
+    const notifBodySup = isColeta
+      ? `${novo.ambiente.localNome} — ${residuosTipos.join(', ')}.`
+      : `${novo.ambiente.localNome} (${novo.categoria}) — aberta via QR Code.`;
+    const notifBodyGestao = isColeta
+      ? `${novo.ambiente.localNome} — ${residuosTipos.join(', ')} (aguardando triagem).`
+      : `${novo.ambiente.localNome} (${novo.categoria}) — aguardando triagem.`;
+
     this.pushLocalNotification({
       ticketId: novo.id,
       targetRole: 'supervisor',
-      titulo: `Nova O.S. ${novo.numeroOS}`,
-      mensagem: `${novo.ambiente.localNome} (${novo.categoria}) — aberta via QR Code.`,
+      titulo: notifTitle,
+      mensagem: notifBodySup,
       tipo: 'ABERTURA',
     });
     this.pushLocalNotification({
       ticketId: novo.id,
       targetRole: 'gestao',
-      titulo: `Nova O.S. ${novo.numeroOS}`,
-      mensagem: `${novo.ambiente.localNome} (${novo.categoria}) — aguardando triagem.`,
+      titulo: notifTitle,
+      mensagem: notifBodyGestao,
       tipo: 'ABERTURA',
     });
 
@@ -1452,12 +1657,15 @@ export const MaintenanceService = {
     fotosConclusao: string[],
     actorNameOrProfile: string | UserProfile,
     activeStartIso?: string,
+    options?: { relatoOpcional?: boolean },
   ) {
     const agora = new Date().toISOString();
     const actorNome = typeof actorNameOrProfile === 'string' ? actorNameOrProfile : actorNameOrProfile.nome;
     const actorUid = typeof actorNameOrProfile === 'string' ? undefined : actorNameOrProfile.uid;
+    const relatoLimpo = (relato || '').trim();
 
-    if (!relato.trim()) {
+    // Em coleta de resíduos o relato é opcional, mas a evidência fotográfica permanece obrigatória
+    if (!options?.relatoOpcional && !relatoLimpo) {
       throw new Error('Descreva o serviço realizado antes de finalizar.');
     }
     if (!fotosConclusao || fotosConclusao.length === 0) {
@@ -1507,7 +1715,7 @@ export const MaintenanceService = {
         .from('service_orders')
         .update({
           status: 'aguardando_aprovacao',
-          relato_tecnico: relato.trim(),
+          relato_tecnico: relatoLimpo || null,
           concluido_em: agora,
           execucao_iniciada_em: null,
           updated_at: agora,
@@ -1561,7 +1769,7 @@ export const MaintenanceService = {
     tickets[idx].execucao = {
       ...tickets[idx].execucao,
       dataConclusao: agora,
-      relatoTecnico: relato.trim(),
+      relatoTecnico: relatoLimpo,
       fotosConclusao,
       emAndamentoDesde: undefined,
     };
@@ -2027,6 +2235,145 @@ export const MaintenanceService = {
   },
 
   // ===========================================================================
+  // CRUD DE TIPOS DE RESÍDUO (COLETA DE RESÍDUOS)
+  // ===========================================================================
+
+  subscribeWasteTypes(callback: (items: WasteType[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchWasteTypes = async () => {
+        const { data, error } = await supabase!
+          .from('waste_types')
+          .select('*')
+          .order('ordem', { ascending: true })
+          .order('nome', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((w: any) => ({
+              id: w.id,
+              nome: w.nome,
+              slug: w.slug,
+              corHex: w.cor_hex,
+              perigoso: Boolean(w.perigoso),
+              ordem: Number(w.ordem ?? 10),
+              ativo: Boolean(w.ativo),
+            }))
+          );
+        }
+      };
+      fetchWasteTypes();
+      const rt = supabase
+        .channel('sigmanu_waste_types_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'waste_types' }, fetchWasteTypes)
+        .subscribe();
+      const onLocalRefresh = () => fetchWasteTypes();
+      window.addEventListener('sigmanu:refresh:wasteTypes', onLocalRefresh);
+      return () => {
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:wasteTypes', onLocalRefresh);
+      };
+    }
+
+    const loadSorted = () =>
+      [...readStorage<WasteType[]>(KEYS.wasteTypes, DEFAULT_WASTE_TYPES)].sort(
+        (a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR')
+      );
+    callback(loadSorted());
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'WASTE_TYPES_UPDATED') {
+        callback(loadSorted());
+      }
+    };
+    const onLocalRefresh = () => callback(loadSorted());
+    channel?.addEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:wasteTypes', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:wasteTypes', onLocalRefresh);
+    };
+  },
+
+  async createWasteType(input: {
+    nome: string;
+    corHex: string;
+    perigoso?: boolean;
+    ordem?: number;
+  }): Promise<void> {
+    const slug = input.nome
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('waste_types').insert({
+        nome: input.nome.trim(),
+        slug: `${slug}-${Date.now().toString().slice(-3)}`,
+        cor_hex: input.corHex,
+        perigoso: Boolean(input.perigoso),
+        ordem: input.ordem ?? 10,
+        ativo: true,
+      });
+      if (error) throw new Error(error.message);
+      emitRefresh('wasteTypes');
+      return;
+    }
+
+    const list = readStorage<WasteType[]>(KEYS.wasteTypes, DEFAULT_WASTE_TYPES);
+    list.push({
+      id: `res_${Date.now()}`,
+      nome: input.nome.trim(),
+      slug: `${slug}-${Date.now().toString().slice(-3)}`,
+      corHex: input.corHex,
+      perigoso: Boolean(input.perigoso),
+      ordem: input.ordem ?? 10,
+      ativo: true,
+    });
+    writeStorage(KEYS.wasteTypes, list, 'WASTE_TYPES_UPDATED');
+    emitRefresh('wasteTypes');
+  },
+
+  async updateWasteType(id: string, patch: Partial<WasteType>): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const payload: Record<string, unknown> = {};
+      if (patch.nome !== undefined) payload.nome = patch.nome.trim();
+      if (patch.corHex !== undefined) payload.cor_hex = patch.corHex;
+      if (patch.perigoso !== undefined) payload.perigoso = Boolean(patch.perigoso);
+      if (patch.ordem !== undefined) payload.ordem = patch.ordem;
+      if (patch.ativo !== undefined) payload.ativo = Boolean(patch.ativo);
+      const { error } = await supabase.from('waste_types').update(payload).eq('id', id);
+      if (error) throw new Error(error.message);
+      emitRefresh('wasteTypes');
+      return;
+    }
+
+    const list = readStorage<WasteType[]>(KEYS.wasteTypes, DEFAULT_WASTE_TYPES);
+    writeStorage(
+      KEYS.wasteTypes,
+      list.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+      'WASTE_TYPES_UPDATED'
+    );
+    emitRefresh('wasteTypes');
+  },
+
+  async deleteWasteType(id: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('waste_types').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      emitRefresh('wasteTypes');
+      return;
+    }
+
+    const list = readStorage<WasteType[]>(KEYS.wasteTypes, DEFAULT_WASTE_TYPES);
+    writeStorage(
+      KEYS.wasteTypes,
+      list.filter((w) => w.id !== id),
+      'WASTE_TYPES_UPDATED'
+    );
+    emitRefresh('wasteTypes');
+  },
+
+  // ===========================================================================
   // CRUD DE USUÁRIOS (EQUIPE: SUPERVISOR, AUXILIAR, GESTÃO)
   // ===========================================================================
 
@@ -2326,8 +2673,15 @@ export const MaintenanceService = {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === 'CLEANINGS_UPDATED') callback(event.data.payload);
     };
+    const onLocalRefresh = () => {
+      callback(readStorage<CleaningLog[]>(KEYS.cleanings, []));
+    };
     channel?.addEventListener('message', onMessage);
-    return () => channel?.removeEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:cleanings', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:cleanings', onLocalRefresh);
+    };
   },
 
   async startCleaning(room: RoomEnvironment, user: UserProfile): Promise<void> {
@@ -2563,5 +2917,331 @@ export const MaintenanceService = {
       }
     }
     return { ok: true };
+  },
+
+  // ===========================================================================
+  // MODO APRESENTAÇÃO: RESET E SEED EXECUTIVO (EXCLUSIVO ADMIN AUTORIZADO)
+  // ===========================================================================
+
+  async resetOperationalData(): Promise<{
+    deletedOrders: number;
+    deletedCleanings: number;
+    message: string;
+  }> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('admin_reset_demo_data');
+      if (error) throw new Error(error.message || 'Falha ao zerar dados operacionais.');
+      emitRefresh('tickets');
+      emitRefresh('cleanings');
+      emitRefresh('notifications');
+      return {
+        deletedOrders: Number(data?.deleted_orders ?? 0),
+        deletedCleanings: Number(data?.deleted_cleanings ?? 0),
+        message: String(data?.message || 'Banco zerado com sucesso!'),
+      };
+    }
+
+    const deletedOrders = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS).length;
+    const deletedCleanings = readStorage<CleaningLog[]>(KEYS.cleanings, []).length;
+    writeStorage(KEYS.tickets, [], 'TICKETS_UPDATED');
+    writeStorage(KEYS.cleanings, [], 'CLEANINGS_UPDATED');
+    writeStorage(KEYS.notifications, [], 'NOTIFICATIONS_UPDATED');
+    emitRefresh('tickets');
+    emitRefresh('cleanings');
+    emitRefresh('notifications');
+
+    return {
+      deletedOrders,
+      deletedCleanings,
+      message: `Banco zerado com sucesso! ${deletedOrders} O.S. e ${deletedCleanings} registro(s) de limpeza removidos. Numeração reiniciada em 0001.`,
+    };
+  },
+
+  async seedDemoPresentationData(): Promise<{
+    insertedOrders: number;
+    insertedCleanings: number;
+    message: string;
+  }> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('admin_seed_demo_data');
+      if (error) throw new Error(error.message || 'Falha ao inserir dados de exemplo.');
+      emitRefresh('tickets');
+      emitRefresh('cleanings');
+      emitRefresh('notifications');
+      return {
+        insertedOrders: Number(data?.inserted_orders ?? 0),
+        insertedCleanings: Number(data?.inserted_cleanings ?? 0),
+        message: String(data?.message || 'Dados de exemplo inseridos com sucesso!'),
+      };
+    }
+
+    // Fallback local: gera pacote executivo equivalente ao da migration 010
+    const rooms = readStorage<RoomEnvironment[]>(KEYS.rooms, INITIAL_ROOMS).filter((r) => r.ativo !== false);
+    const roomPool = rooms.length > 0 ? rooms : INITIAL_ROOMS;
+    const mobileRoom = roomPool.find((r) => r.isUnidadeMovel) || roomPool[0];
+    const users = readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES).filter((u) => u.ativo !== false);
+    const auxPool = users.filter((u) => u.role === 'auxiliar');
+    const techPool = auxPool.length > 0 ? auxPool : DEFAULT_TEAM_PROFILES;
+    const limpPool = users.filter((u) => u.role === 'limpeza');
+    const cleanActorPool = limpPool.length > 0 ? limpPool : [{ uid: 'limp_01', nome: 'Equipe Limpeza 01', nif: '40001' }];
+    const cleanRoomPool = roomPool.length >= 4 ? roomPool.slice(0, roomPool.length - 1) : roomPool;
+    const nowMs = Date.now();
+    const year = new Date().getFullYear();
+    const agoIso = (days: number, hours = 0, mins = 0) =>
+      new Date(nowMs - days * 86_400_000 - hours * 3_600_000 - mins * 60_000).toISOString();
+    const dayStr = (iso: string) => iso.split('T')[0];
+
+    const specs: Array<{
+      categoria: OsCategory;
+      finalidade: FinalidadeServico;
+      prioridade: Prioridade;
+      status: TicketStatus;
+      daysAgo: number;
+      solNome: string;
+      solEmail: string;
+      descricao: string;
+      necessidade?: string;
+      etiquetas: string[];
+      residuosTipos?: string[];
+      equipamento?: { nome: string; patrimonio: string };
+      tipoAtendimento?: TipoAtendimento;
+      hIni?: string;
+      hFim?: string;
+      relato?: string;
+      evalStatus?: 'APROVADO' | 'PENDENCIAS';
+      evalObs?: string;
+      material?: Omit<MaterialItem, 'id'>;
+    }> = [
+      { categoria: 'PREDIAL', finalidade: 'CORRETIVA', prioridade: 'ALTA', status: 'novo', daysAgo: 1, solNome: 'Docente Demo (Automação)', solEmail: 'docente.automacao.exemplo@sp.senai.br', descricao: 'Infiltração próxima ao quadro de distribuição da parede oeste após chuva forte.', etiquetas: ['Elétrica', 'Risco de Segurança'] },
+      { categoria: 'EQUIPAMENTO', finalidade: 'PREVENTIVA', prioridade: 'MEDIA', status: 'planejado', daysAgo: 3, equipamento: { nome: 'Torno CNC Romi GL240', patrimonio: 'PAT-40821' }, solNome: 'Docente Demo (Usinagem)', solEmail: 'docente.usinagem.exemplo@sp.senai.br', descricao: 'Revisão preventiva de lubrificação automática e limpeza do trocador de calor.', necessidade: 'Agendado fora do horário das turmas.', etiquetas: ['Preventiva Programada', 'Equipamento Crítico'] },
+      { categoria: 'UNIDADE_MOVEL', finalidade: 'CORRETIVA', prioridade: 'URGENTE', status: 'em_execucao', daysAgo: 4, solNome: 'Instrutor Demo (Unidades Móveis)', solEmail: 'instrutor.um.exemplo@sp.senai.br', descricao: 'Tomada industrial trifásica 380V com folga e 2 luminárias LED piscando na cabine.', necessidade: 'Substituição do plugue industrial e reatores LED.', etiquetas: ['Elétrica', 'Parada de Aula'], hIni: '08:00', hFim: '10:30', material: { descricao: 'Plugue Industrial 3P+T 32A 380V', quantidade: 1, statusCompra: 'COMPRADO' } },
+      { categoria: 'PREDIAL', finalidade: 'CORRETIVA', prioridade: 'MEDIA', status: 'aguardando_material', daysAgo: 7, solNome: 'Coordenação Demo (Bloco B)', solEmail: 'coordenacao.b.exemplo@sp.senai.br', descricao: 'Fechadura antipânico da porta de acesso ao pátio travando ao fechar.', necessidade: 'Troca do cilindro e mola aérea hidráulica.', etiquetas: ['Predial / Estrutural', 'Aguardando Compra'], hIni: '13:30', hFim: '15:00', material: { descricao: 'Mola aérea hidráulica 80kg', quantidade: 1, statusCompra: 'EM_COTACAO' } },
+      { categoria: 'EQUIPAMENTO', finalidade: 'CORRETIVA', prioridade: 'ALTA', status: 'aguardando_material', daysAgo: 9, equipamento: { nome: 'Centro de Usinagem Vertical', patrimonio: 'PAT-41209' }, tipoAtendimento: 'EXTERNO', solNome: 'Docente Demo (CNC)', solEmail: 'docente.cnc.exemplo@sp.senai.br', descricao: 'Sensor indutivo de fim de curso do eixo X com leitura intermitente.', necessidade: 'Substituição do sensor PNP M12.', etiquetas: ['Equipamento Crítico', 'Aguardando Compra'], hIni: '09:00', hFim: '10:15', material: { descricao: 'Sensor indutivo M12 PNP NA', quantidade: 2, statusCompra: 'SOLICITADO' } },
+      { categoria: 'PREDIAL', finalidade: 'MELHORIA', prioridade: 'MEDIA', status: 'aguardando_aprovacao', daysAgo: 11, solNome: 'Coordenação Demo (Pedagógica)', solEmail: 'coordenacao.ped.exemplo@sp.senai.br', descricao: 'Instalação de 4 pontos de tomada 20A na bancada auxiliar da sala dos docentes.', necessidade: 'Adequação NBR 5410.', etiquetas: ['Elétrica'], hIni: '08:00', hFim: '11:30', relato: 'Infraestrutura de eletrodutos concluída e tomadas testadas sob carga.', material: { descricao: 'Conjunto tomada 20A padrão NBR', quantidade: 4, statusCompra: 'UTILIZADO' } },
+      { categoria: 'PREDIAL', finalidade: 'CORRETIVA', prioridade: 'MEDIA', status: 'finalizado', daysAgo: 16, solNome: 'Docente Demo (Eletroeletrônica)', solEmail: 'docente.eletro.exemplo@sp.senai.br', descricao: 'Vazamento contínuo na torneira da pia de apoio do laboratório.', necessidade: 'Troca de reparo cerâmico.', etiquetas: ['Hidráulica'], hIni: '14:00', hFim: '15:15', relato: 'Reparo substituído, vedação testada e bancada higienizada.', evalStatus: 'APROVADO', evalObs: 'Serviço conferido e sem vazamentos.', material: { descricao: 'Reparo MVS 1/4 de volta', quantidade: 1, statusCompra: 'UTILIZADO' } },
+      { categoria: 'PREDIAL', finalidade: 'PREVENTIVA', prioridade: 'BAIXA', status: 'finalizado', daysAgo: 34, solNome: 'Supervisor Demo (Predial)', solEmail: 'predial.exemplo@sp.senai.br', descricao: 'Limpeza de calhas e verificação de rufos na cobertura do bloco principal.', necessidade: 'Manutenção preventiva trimestral.', etiquetas: ['Predial / Estrutural', 'Preventiva Programada'], hIni: '07:30', hFim: '11:00', relato: 'Calhas desobstruídas e vazão normalizada.', evalStatus: 'APROVADO', evalObs: 'Área inspecionada e liberada.' },
+      { categoria: 'PREDIAL', finalidade: 'PREDITIVA', prioridade: 'MEDIA', status: 'finalizado', daysAgo: 41, solNome: 'Docente Demo (Elétrica)', solEmail: 'docente.eletrica.exemplo@sp.senai.br', descricao: 'Termografia preventiva nos quadros gerais de baixa tensão (QGBT).', necessidade: 'Identificar pontos quentes.', etiquetas: ['Elétrica', 'Preventiva Programada'], hIni: '13:00', hFim: '16:00', relato: 'Termografia executada; realizado reaperto em dois bornes do circuito 4.', evalStatus: 'APROVADO', evalObs: 'Relatório térmico arquivado.' },
+      { categoria: 'EQUIPAMENTO', finalidade: 'PREVENTIVA', prioridade: 'BAIXA', status: 'finalizado', daysAgo: 19, equipamento: { nome: 'Ar-Condicionado Split 24.000 BTUs', patrimonio: 'PAT-31904' }, solNome: 'Docente Demo (TI)', solEmail: 'docente.ti.exemplo@sp.senai.br', descricao: 'Higienização preventiva de filtros, serpentina e bandeja de drenagem.', necessidade: 'Rotina semestral.', etiquetas: ['Climatização', 'Preventiva Programada'], hIni: '08:00', hFim: '10:00', relato: 'Filtros higienizados e temperatura estabilizada em 22°C.', evalStatus: 'APROVADO', evalObs: 'Climatização operando normalmente.', material: { descricao: 'Bactericida spray para serpentina', quantidade: 1, statusCompra: 'UTILIZADO' } },
+      { categoria: 'EQUIPAMENTO', finalidade: 'CORRETIVA', prioridade: 'ALTA', status: 'finalizado', daysAgo: 38, equipamento: { nome: 'Compressor de Ar Parafuso 15HP', patrimonio: 'PAT-29811' }, solNome: 'Instrutor Demo (Manutenção)', solEmail: 'instrutor.manut.exemplo@sp.senai.br', descricao: 'Queda de pressão na linha pneumática durante aulas simultâneas.', necessidade: 'Troca do elemento separador e filtro.', etiquetas: ['Equipamento Crítico'], hIni: '09:00', hFim: '12:30', relato: 'Elemento filtrante substituído; pressão estabilizada em 8 bar.', evalStatus: 'APROVADO', evalObs: 'Teste de estanqueidade aprovado.', material: { descricao: 'Kit filtro de ar e separador', quantidade: 1, statusCompra: 'UTILIZADO' } },
+      { categoria: 'UNIDADE_MOVEL', finalidade: 'PREVENTIVA', prioridade: 'MEDIA', status: 'finalizado', daysAgo: 14, solNome: 'Instrutor Demo (Unidades Móveis)', solEmail: 'instrutor.um2.exemplo@sp.senai.br', descricao: 'Checklist elétrico e revisão do sistema de aterramento antes de viagem.', necessidade: 'Validação pré-deslocamento.', etiquetas: ['Elétrica', 'Preventiva Programada'], hIni: '08:30', hFim: '11:00', relato: 'Continuidade do aterramento validada e cabos inspecionados.', evalStatus: 'APROVADO', evalObs: 'Unidade Móvel liberada.' },
+      { categoria: 'UNIDADE_MOVEL', finalidade: 'CORRETIVA', prioridade: 'EMERGENCIA', status: 'finalizado', daysAgo: 43, solNome: 'Coordenação Demo (Unidades Móveis)', solEmail: 'coord.um.exemplo@sp.senai.br', descricao: 'Disjuntor geral desarmando com máquina de solda MIG ligada.', necessidade: 'Substituição imediata do disjuntor.', etiquetas: ['Elétrica', 'Risco de Segurança', 'Parada de Aula'], hIni: '13:00', hFim: '16:30', relato: 'Disjuntor tripolar 63A substituído e circuito balanceado.', evalStatus: 'APROVADO', evalObs: 'Testado com 2 máquinas.', material: { descricao: 'Disjuntor Tripolar DIN 63A Curva C', quantidade: 1, statusCompra: 'UTILIZADO' } },
+      { categoria: 'EQUIPAMENTO', finalidade: 'CORRETIVA', prioridade: 'MEDIA', status: 'reprovado', daysAgo: 18, equipamento: { nome: 'Retífica Plana Tangencial', patrimonio: 'PAT-33450' }, solNome: 'Docente Demo (Ferramentaria)', solEmail: 'docente.ferr.exemplo@sp.senai.br', descricao: 'Ruído anormal no mancal da bomba de fluido refrigerante.', necessidade: 'Lubrificação e alinhamento.', etiquetas: ['Equipamento Crítico'], hIni: '10:00', hFim: '11:30', relato: 'Realizado ajuste de alinhamento e limpeza do reservatório.', evalStatus: 'PENDENCIAS', evalObs: 'Ruído persistiu sob carga máxima; substituir rolamento e reenviar foto.' },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'MEDIA', status: 'novo', daysAgo: 2, solNome: 'Instrutor Demo (Oficina)', solEmail: 'instrutor.oficina.exemplo@sp.senai.br', descricao: 'Aparas de cobre e sobras de fios separadas na caçamba azul.', etiquetas: [], residuosTipos: ['Cobre', 'Fios de cobre'] },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'BAIXA', status: 'planejado', daysAgo: 5, solNome: 'Docente Demo (Usinagem)', solEmail: 'docente.cavaco.exemplo@sp.senai.br', descricao: 'Recipientes cheios de cavaco de latão e bronze.', necessidade: 'Coleta programada na rota da tarde.', etiquetas: [], residuosTipos: ['Latão', 'Bronze'] },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'URGENTE', status: 'em_execucao', daysAgo: 8, solNome: 'Instrutor Demo (Soldagem)', solEmail: 'instrutor.solda.exemplo@sp.senai.br', descricao: 'Estopas contaminadas com óleo e EPIs de couro desgastados para descarte.', necessidade: 'Utilizar luva nitrílica e tambor homologado.', etiquetas: [], residuosTipos: ['Resíduos contaminados e perigosos', 'Avental e luva de couro'], hIni: '09:00', hFim: '09:45' },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'MEDIA', status: 'aguardando_aprovacao', daysAgo: 12, solNome: 'Docente Demo (Metalmecânica)', solEmail: 'docente.metal.exemplo@sp.senai.br', descricao: '', necessidade: 'Retirada das caixas identificadas junto ao almoxarifado.', etiquetas: [], residuosTipos: ['Alumínio', 'Aço carbono'], hIni: '14:00', hFim: '14:40', relato: 'Resíduos metálicos coletados e segregados na central de reciclagem.' },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'MEDIA', status: 'finalizado', daysAgo: 22, solNome: 'Instrutor Demo (Solda)', solEmail: 'instrutor.solda2.exemplo@sp.senai.br', descricao: 'Descarte de consumíveis gastos das cabines de solda e corte.', necessidade: 'Remoção semanal dos coletores.', etiquetas: [], residuosTipos: ['Ponta de eletrodo', 'Disco de corte'], hIni: '15:00', hFim: '15:45', relato: 'Coletores esvaziados e material acondicionado no abrigo externo.', evalStatus: 'APROVADO', evalObs: 'Coleta conferida e área liberada.' },
+      { categoria: 'COLETA_RESIDUOS', finalidade: 'COLETA', prioridade: 'ALTA', status: 'finalizado', daysAgo: 36, solNome: 'Docente Demo (Usinagem)', solEmail: 'docente.cnc2.exemplo@sp.senai.br', descricao: 'Recipientes com óleo solúvel contaminado e aparas de cobre oxidadas.', necessidade: 'Segregação prioritária por periculosidade.', etiquetas: [], residuosTipos: ['Resíduos contaminados e perigosos', 'Cobre'], hIni: '10:00', hFim: '11:00', relato: 'Acondicionamento concluído conforme procedimento ambiental.', evalStatus: 'APROVADO', evalObs: 'Destinação controlada validada.' },
+    ];
+
+    const demoTickets: Ticket[] = specs.map((s, idx) => {
+      const num = idx + 1;
+      const room = s.categoria === 'UNIDADE_MOVEL' ? mobileRoom : roomPool[idx % roomPool.length];
+      const tech = techPool[idx % techPool.length];
+      const created = agoIso(s.daysAgo, (num % 6) + 1);
+      const concluded = ['aguardando_aprovacao', 'finalizado', 'reprovado'].includes(s.status)
+        ? agoIso(Math.max(0, s.daysAgo - 1), 2)
+        : undefined;
+      const approved = s.status === 'finalizado' ? agoIso(Math.max(0, s.daysAgo - 1), 0) : undefined;
+      const workLogs: WorkLog[] =
+        s.hIni && s.hFim
+          ? [
+              {
+                id: `wl_seed_${num}`,
+                ticketId: `os-seed-${String(num).padStart(4, '0')}`,
+                auxiliarUid: tech.uid,
+                auxiliarNome: tech.nome,
+                dataExecucao: dayStr(created),
+                horaInicio: s.hIni,
+                horaTermino: s.hFim,
+                horasTrabalhadas: calcHours(s.hIni, s.hFim),
+                observacao: s.categoria === 'COLETA_RESIDUOS' ? 'Coleta e segregação de resíduos.' : 'Execução técnica registrada.',
+              },
+            ]
+          : [];
+
+      return {
+        id: `os-seed-${String(num).padStart(4, '0')}`,
+        numeroOS: `FR.7.94-36/${year}-${String(num).padStart(4, '0')}`,
+        categoria: s.categoria,
+        equipamento: s.equipamento,
+        tipoAtendimento: s.tipoAtendimento || 'INTERNO',
+        finalidade: s.finalidade,
+        prioridade: s.prioridade,
+        status: s.status,
+        etiquetas: s.etiquetas,
+        residuosTipos: s.residuosTipos || [],
+        necessidadeAvaliada: s.necessidade,
+        solicitante: {
+          nome: s.solNome,
+          nif: String(48000 + num),
+          email: s.solEmail,
+        },
+        ambiente: {
+          localId: room.id,
+          codigo: room.codigo,
+          localNome: room.nome,
+          bloco: room.bloco,
+          setor: room.setor,
+          isUnidadeMovel: room.isUnidadeMovel,
+        },
+        descricao: s.descricao,
+        fotosAvaria: [],
+        planejamento:
+          s.status !== 'novo'
+            ? {
+                dataPlanejada: dayStr(created),
+                tempoEstimadoHoras: Number((1 + (num % 4) * 0.5).toFixed(2)),
+                atribuidoPor: 'Supervisor de Manutenção',
+                triadoEm: created,
+              }
+            : undefined,
+        tecnicosDesignados:
+          s.status !== 'novo'
+            ? [{ uid: tech.uid, nome: tech.nome, nif: tech.nif }]
+            : [],
+        materiais: s.material ? [{ id: `mat_seed_${num}`, ...s.material }] : [],
+        workLogs,
+        totalHHT: sumHHT(workLogs),
+        execucao:
+          s.status === 'em_execucao' || s.relato || concluded
+            ? {
+                dataInicio: created,
+                dataConclusao: concluded,
+                relatoTecnico: s.relato,
+                fotosConclusao: [],
+                emAndamentoDesde: s.status === 'em_execucao' ? agoIso(0, 0, 20 + num) : undefined,
+                iniciadoPorUid: s.status === 'em_execucao' ? tech.uid : undefined,
+                iniciadoPorNome: s.status === 'em_execucao' ? tech.nome : undefined,
+              }
+            : undefined,
+        avaliacao:
+          s.evalStatus && (approved || concluded)
+            ? {
+                status: s.evalStatus,
+                observacoes: s.evalObs,
+                validadoPor: {
+                  uid: 'sup_01',
+                  nome: 'Supervisor de Manutenção',
+                  nif: '10002',
+                  email: 'manutencao.ourinhos@sp.senai.br',
+                  validadoEm: approved || concluded || created,
+                },
+              }
+            : undefined,
+        notificacao: {
+          emailAberturaEnviado: true,
+          emailEnviadoSolicitante: s.status === 'finalizado',
+          emailEnviadoDirecao: s.status === 'finalizado',
+          enviadoEm: approved,
+        },
+        criadoEm: created,
+        atualizadoEm: approved || concluded || created,
+      };
+    });
+
+    const demoCleanings: CleaningLog[] = Array.from({ length: 16 }, (_, idx) => {
+      const n = idx + 1;
+      const room = cleanRoomPool[idx % cleanRoomPool.length];
+      const actor = cleanActorPool[idx % cleanActorPool.length];
+      if (n <= 12) {
+        const durMin = 15 + ((n * 7) % 31);
+        const startMs = nowMs - ((n * 3 - 2) * 86_400_000 + (2 + (n % 5)) * 3_600_000);
+        return {
+          id: `cl-seed-${String(n).padStart(2, '0')}`,
+          environmentId: room.id,
+          environmentCodigo: room.codigo,
+          environmentNome: room.nome,
+          environmentBloco: room.bloco,
+          environmentSetor: room.setor,
+          profissionalId: actor.uid,
+          profissionalNome: actor.nome,
+          profissionalNif: actor.nif,
+          status: 'concluida',
+          iniciadoEm: new Date(startMs).toISOString(),
+          finalizadoEm: new Date(startMs + durMin * 60_000).toISOString(),
+          duracaoMinutos: durMin,
+          observacao: 'Higienização completa de bancadas, pisos e coletores.',
+        };
+      }
+      if (n <= 14) {
+        return {
+          id: `cl-seed-${String(n).padStart(2, '0')}`,
+          environmentId: room.id,
+          environmentCodigo: room.codigo,
+          environmentNome: room.nome,
+          environmentBloco: room.bloco,
+          environmentSetor: room.setor,
+          profissionalId: actor.uid,
+          profissionalNome: actor.nome,
+          profissionalNif: actor.nif,
+          status: 'em_andamento',
+          iniciadoEm: agoIso(0, 0, n === 13 ? 14 : 29),
+          observacao: 'Limpeza em andamento (Modo Apresentação).',
+        };
+      }
+      const cancelStartMs = nowMs - ((n === 15 ? 4 : 17) * 86_400_000 + 3 * 3_600_000);
+      return {
+        id: `cl-seed-${String(n).padStart(2, '0')}`,
+        environmentId: room.id,
+        environmentCodigo: room.codigo,
+        environmentNome: room.nome,
+        environmentBloco: room.bloco,
+        environmentSetor: room.setor,
+        profissionalId: actor.uid,
+        profissionalNome: actor.nome,
+        profissionalNif: actor.nif,
+        status: 'cancelada',
+        iniciadoEm: new Date(cancelStartMs).toISOString(),
+        canceladoEm: new Date(cancelStartMs + 8 * 60_000).toISOString(),
+        motivoCancelamento: n === 15 ? 'Ambiente em uso por aula prática.' : 'Reagendada pela coordenação pedagógica.',
+      };
+    });
+
+    const demoNotifications: InAppNotification[] = [
+      {
+        id: 'notif-seed-01',
+        ticketId: 'os-seed-0017',
+        targetRole: 'supervisor',
+        titulo: 'Nova Coleta de Resíduos (Perigoso)',
+        mensagem: 'Resíduos contaminados e perigosos, Avental e luva de couro aguardando conclusão.',
+        tipo: 'ABERTURA',
+        lida: false,
+        criadoEm: agoIso(0, 0, 25),
+      },
+      {
+        id: 'notif-seed-02',
+        ticketId: 'os-seed-0006',
+        targetRole: 'supervisor',
+        titulo: 'Execução concluída — Aguardando aprovação',
+        mensagem: 'Instalação de tomadas concluída e enviada para conferência da Supervisão.',
+        tipo: 'EXECUCAO',
+        lida: false,
+        criadoEm: agoIso(0, 2),
+      },
+      {
+        id: 'notif-seed-03',
+        ticketId: 'os-seed-0007',
+        targetRole: 'gestao',
+        titulo: 'O.S. Aprovada pela Supervisão',
+        mensagem: 'Reparo hidráulico finalizado e aprovado com evidência fotográfica.',
+        tipo: 'APROVACAO',
+        lida: true,
+        criadoEm: agoIso(1),
+      },
+    ];
+
+    writeStorage(KEYS.tickets, demoTickets, 'TICKETS_UPDATED');
+    writeStorage(KEYS.cleanings, demoCleanings, 'CLEANINGS_UPDATED');
+    writeStorage(KEYS.notifications, demoNotifications, 'NOTIFICATIONS_UPDATED');
+    emitRefresh('tickets');
+    emitRefresh('cleanings');
+    emitRefresh('notifications');
+
+    return {
+      insertedOrders: demoTickets.length,
+      insertedCleanings: demoCleanings.length,
+      message: `Dados de exemplo inseridos! ${demoTickets.length} O.S. e ${demoCleanings.length} registro(s) de limpeza carregados.`,
+    };
   },
 };

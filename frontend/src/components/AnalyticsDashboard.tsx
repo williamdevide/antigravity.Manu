@@ -56,6 +56,7 @@ const CAT_META: Record<OsCategory, { label: string; color: string }> = {
   PREDIAL: { label: 'Predial', color: '#004B8D' },
   EQUIPAMENTO: { label: 'Equipamento', color: '#b01020' },
   UNIDADE_MOVEL: { label: 'Unid. Móvel', color: '#059669' },
+  COLETA_RESIDUOS: { label: 'Coleta Resíduos', color: '#0d9488' },
 };
 
 const PRIO_WEIGHT: Record<Prioridade, number> = {
@@ -240,7 +241,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
     }));
 
     // Por categoria
-    const porCategoria = (['PREDIAL', 'EQUIPAMENTO', 'UNIDADE_MOVEL'] as OsCategory[]).map((cat) => ({
+    const porCategoria = (['PREDIAL', 'EQUIPAMENTO', 'UNIDADE_MOVEL', 'COLETA_RESIDUOS'] as OsCategory[]).map((cat) => ({
       key: cat,
       name: CAT_META[cat].label,
       color: CAT_META[cat].color,
@@ -479,6 +480,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
+            <option value="COLETA_RESIDUOS">Coleta de Resíduos</option>
           </select>
           <select value={blocoFiltro} onChange={(e) => setBlocoFiltro(e.target.value)} className="px-2.5 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold">
             <option value="TODOS">Todos os Blocos</option>
@@ -750,7 +752,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
         <div className="bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
           <h3 className="font-extrabold text-sm">Finalidade (clique p/ filtrar)</h3>
           <div className="grid grid-cols-2 gap-2.5">
-            {(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA'] as const).map((fin) => {
+            {(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA', 'COLETA'] as const).map((fin) => {
               const count = filtrados.filter((t) => t.finalidade === fin).length;
               const active = finalidadeFiltro === fin;
               return (
@@ -758,7 +760,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
                   type="button"
                   key={fin}
                   onClick={() => setFinalidadeFiltro((prev) => (prev === fin ? 'TODAS' : fin))}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer last:col-span-2 ${
                     active
                       ? 'bg-[#b01020] text-white border-[#b01020]'
                       : 'bg-slate-50 dark:bg-slate-800/60 border-[#d8d9e0] dark:border-slate-700 hover:border-[#b01020]/50'

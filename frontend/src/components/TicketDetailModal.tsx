@@ -13,6 +13,8 @@ import {
   Building2,
   Wrench,
   Truck,
+  Recycle,
+  AlertTriangle,
   Play,
   RotateCcw,
   Pause,
@@ -126,9 +128,41 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
   if (!isOpen || !ticket) return null;
 
+  const isWaste = ticket.categoria === 'COLETA_RESIDUOS';
+  const residuos = ticket.residuosTipos || [];
+  const hasDescricao = Boolean(ticket.descricao && ticket.descricao.trim().length > 0);
+  const fallbackDescricao = isWaste
+    ? 'Coleta de resíduos solicitada (sem observações adicionais).'
+    : 'Sem descrição adicional registrada.';
   const isRunning = ticket.status === 'em_execucao';
   const activeStart = ticket.execucao?.emAndamentoDesde || ticket.execucao?.dataInicio;
   const horasPreview = MaintenanceService.calculateHours(wlInicio, wlTermino);
+
+  const renderResiduosBadges = () =>
+    residuos.length > 0 ? (
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {residuos.map((resNome) => {
+          const hazardous = /contaminad|perigos/i.test(resNome);
+          return (
+            <span
+              key={resNome}
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                hazardous
+                  ? 'bg-red-100 text-red-900 border-red-300 dark:bg-red-950/60 dark:text-red-200 dark:border-red-800'
+                  : 'bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-950/40 dark:text-teal-200 dark:border-teal-800'
+              }`}
+            >
+              {hazardous ? (
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+              ) : (
+                <Recycle className="w-3 h-3 shrink-0" />
+              )}
+              <span>{resNome}</span>
+            </span>
+          );
+        })}
+      </div>
+    ) : null;
 
   const toggleEtiqueta = (nome: string) => {
     if (!isSupervisor) return;
@@ -271,7 +305,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const handleConcluirExecucao = async () => {
     if (!currentUser) return;
     setErro(null);
-    if (fotosConclusao.length === 0 || relatoTecnico.trim().length < 3) {
+    // Na coleta de resíduos, apenas a foto de comprovação é obrigatória; relato é opcional
+    if (isWaste) {
+      if (fotosConclusao.length === 0) {
+        setErro('Para encerrar a coleta, anexe pelo menos 1 foto dos resíduos coletados.');
+        return;
+      }
+    } else if (fotosConclusao.length === 0 || relatoTecnico.trim().length < 3) {
       setErro('Para encerrar a execução, anexe pelo menos 1 foto e preencha o relato técnico.');
       return;
     }
@@ -283,6 +323,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
         fotosConclusao,
         currentUser,
         activeStart,
+        { relatoOpcional: isWaste },
       );
       setStep(3);
     } catch (err: any) {
@@ -339,7 +380,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       ? Wrench
       : ticket.categoria === 'UNIDADE_MOVEL'
       ? Truck
+      : isWaste
+      ? Recycle
       : Building2;
+
+  const categoryLabel = isWaste ? 'Coleta Resíduos' : ticket.categoria.replace('_', ' ');
 
   const steps: Array<{ id: StepId; label: string; desc: string }> = [
     { id: 1, label: 'Triagem', desc: 'Urgência e equipe' },
@@ -357,7 +402,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               <h2 className="font-black text-base sm:text-lg font-mono">{ticket.numeroOS}</h2>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-black/20 px-2 py-0.5 rounded-full">
                 <CategoryIcon className="w-3 h-3" />
-                {ticket.categoria.replace('_', ' ')}
+                {categoryLabel}
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-white/15 px-2 py-0.5 rounded-full">
                 <Clock className="w-3 h-3" />
@@ -434,8 +479,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <div className="font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
                     Solicitação ({ticket.finalidade})
                   </div>
+                  {renderResiduosBadges()}
                   <p className="text-sm font-medium text-[#0f172a] dark:text-slate-100 leading-snug">
-                    {ticket.descricao}
+                    {hasDescricao ? (
+                      ticket.descricao
+                    ) : (
+                      <span className="italic font-normal text-[#64748b] dark:text-slate-400">
+                        {fallbackDescricao}
+                      </span>
+                    )}
                   </p>
                   {ticket.equipamento?.nome && (
                     <div className="text-[#004B8D] dark:text-sky-400 font-semibold">
@@ -663,18 +715,35 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 )}
               </div>
 
+              {/* Contexto rápido de resíduos na Etapa 2 */}
+              {residuos.length > 0 && (
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-[#d8d9e0] dark:border-slate-700 space-y-1.5 text-xs">
+                  <div className="font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
+                    Resíduos desta Coleta
+                  </div>
+                  {renderResiduosBadges()}
+                  {!hasDescricao && (
+                    <p className="italic text-[#64748b] dark:text-slate-400">{fallbackDescricao}</p>
+                  )}
+                </div>
+              )}
+
               {/* Relato e Fotos de Conclusão */}
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-[#4b5563] dark:text-slate-400 mb-1">
-                    Relato do Serviço Realizado *
+                    {isWaste ? 'Observações da coleta (opcional)' : 'Relato do Serviço Realizado *'}
                   </label>
                   <textarea
                     rows={3}
                     disabled={!canExecute || ticket.status === 'finalizado'}
                     value={relatoTecnico}
                     onChange={(e) => setRelatoTecnico(e.target.value)}
-                    placeholder="Descreva o que foi executado..."
+                    placeholder={
+                      isWaste
+                        ? 'Opcional: destinação, volume aproximado ou observações de segurança...'
+                        : 'Descreva o que foi executado...'
+                    }
                     className="w-full p-3 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm"
                   />
                 </div>
@@ -682,7 +751,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase text-[#4b5563] dark:text-slate-400">
-                      Fotos Depois ({fotosConclusao.length}/6) *
+                      {isWaste
+                        ? `Fotos dos Resíduos Coletados (${fotosConclusao.length}/6) *`
+                        : `Fotos Depois (${fotosConclusao.length}/6) *`}
                     </span>
                     {canExecute && ticket.status !== 'finalizado' && (
                       <>
@@ -863,7 +934,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   <div className="font-extrabold uppercase text-amber-700 dark:text-amber-400">
                     Antes — Abertura ({ticket.fotosAvaria.length})
                   </div>
-                  <p className="text-[#374151] dark:text-slate-300">{ticket.descricao}</p>
+                  {renderResiduosBadges()}
+                  <p className="text-[#374151] dark:text-slate-300">
+                    {hasDescricao ? (
+                      ticket.descricao
+                    ) : (
+                      <span className="italic text-[#64748b] dark:text-slate-400">
+                        {fallbackDescricao}
+                      </span>
+                    )}
+                  </p>
                   <div className="flex gap-2 overflow-x-auto">
                     {ticket.fotosAvaria.map((u, i) => (
                       <button
@@ -883,7 +963,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                     Depois — Realizado ({(ticket.execucao?.fotosConclusao || []).length})
                   </div>
                   <p className="text-[#374151] dark:text-slate-300">
-                    {ticket.execucao?.relatoTecnico || 'Sem relato técnico registrado.'}
+                    {ticket.execucao?.relatoTecnico?.trim()
+                      ? ticket.execucao.relatoTecnico
+                      : isWaste
+                      ? 'Coleta concluída sem observações adicionais.'
+                      : 'Sem relato técnico registrado.'}
                   </p>
                   <div className="flex gap-2 overflow-x-auto">
                     {(ticket.execucao?.fotosConclusao || []).map((u, i) => (

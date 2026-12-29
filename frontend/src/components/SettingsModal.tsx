@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Clock,
   RefreshCw,
+  Database,
 } from 'lucide-react';
 import { MaintenanceService } from '../services/maintenanceService';
 import { EmailDispatchLog, NotificationSettings } from '../types';
@@ -18,6 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenDemoAction?: (mode: 'reset' | 'seed') => void;
   pushState?: {
     supported: boolean;
     permission: NotificationPermission;
@@ -28,8 +30,13 @@ interface SettingsModalProps {
   };
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, pushState }) => {
-  const { currentUser } = useAuth();
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  onClose,
+  onOpenDemoAction,
+  pushState,
+}) => {
+  const { currentUser, canManageDemoData } = useAuth();
   const [settings, setSettings] = useState<NotificationSettings>(MaintenanceService.getSettings());
   const [novoEmailGestao, setNovoEmailGestao] = useState('');
   const [novoEmailSup, setNovoEmailSup] = useState('');
@@ -388,6 +395,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, p
               </div>
             )}
           </div>
+
+          {/* Modo Apresentação — renderizado apenas para o administrador autorizado */}
+          {canManageDemoData && (
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-[#004B8D]/30 dark:border-sky-900/70 space-y-3">
+              <div className="space-y-1">
+                <div className="font-extrabold text-xs sm:text-sm text-[#0f172a] dark:text-white flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#004B8D] dark:text-sky-400 shrink-0" />
+                  <span>Modo Apresentação (Exclusivo Administrador Autorizado)</span>
+                </div>
+                <p className="text-[11px] text-[#4b5563] dark:text-slate-400 leading-relaxed">
+                  Carregue o pacote executivo de exemplo para demonstrações ou zere os dados operacionais para iniciar testes limpos.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenDemoAction?.('seed')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Inserir Dados de Exemplo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenDemoAction?.('reset')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-300 dark:border-red-900 text-[#b01020] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Zerar Dados</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end pt-2">
             <button

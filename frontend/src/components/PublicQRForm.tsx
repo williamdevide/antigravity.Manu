@@ -5,6 +5,9 @@ import {
   Building2,
   Wrench,
   Truck,
+  Recycle,
+  AlertTriangle,
+  Check,
   X,
   Send,
   ArrowLeft,
@@ -13,8 +16,16 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { RoomEnvironment, OsCategory, FinalidadeServico, Prioridade, Ticket, UserProfile } from '../types';
-import { MaintenanceService } from '../services/maintenanceService';
+import {
+  RoomEnvironment,
+  OsCategory,
+  FinalidadeServico,
+  Prioridade,
+  Ticket,
+  UserProfile,
+  WasteType,
+} from '../types';
+import { MaintenanceService, DEFAULT_WASTE_TYPES } from '../services/maintenanceService';
 import { compressImageFile } from '../utils/imageCompress';
 import { useTheme } from '../contexts/ThemeContext';
 import { MamutLogo } from './MamutLogo';
@@ -25,9 +36,15 @@ interface PublicQRFormProps {
   onExitToDashboard: () => void;
   prefillUser?: UserProfile | null;
   backLabel?: string;
+  wasteTypes?: WasteType[];
 }
 
 const SOLICITANTE_STORAGE_KEY = 'sigmanu_v2_last_solicitante';
+
+function formatCategoryLabel(cat: OsCategory): string {
+  if (cat === 'COLETA_RESIDUOS') return 'Coleta de Resíduos';
+  return cat.replace('_', ' ');
+}
 
 export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   rooms,
@@ -35,6 +52,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   onExitToDashboard,
   prefillUser,
   backLabel = 'Painel',
+  wasteTypes = DEFAULT_WASTE_TYPES,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -51,10 +69,25 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   const [finalidade, setFinalidade] = useState<FinalidadeServico>('CORRETIVA');
   const [prioridade, setPrioridade] = useState<Prioridade>('MEDIA');
   const [descricao, setDescricao] = useState('');
+  const [selectedWasteTypes, setSelectedWasteTypes] = useState<string[]>([]);
   const [fotos, setFotos] = useState<string[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdTicket, setCreatedTicket] = useState<Ticket | null>(null);
+
+  const isWaste = categoria === 'COLETA_RESIDUOS';
+  // Mantém apenas tipos ativos ordenados conforme configuração da supervisão
+  const activeWasteTypes = [...wasteTypes]
+    .filter((w) => w.ativo !== false)
+    .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+
+  const toggleWasteType = (nomeResiduo: string) => {
+    setSelectedWasteTypes((prev) =>
+      prev.includes(nomeResiduo)
+        ? prev.filter((item) => item !== nomeResiduo)
+        : [...prev, nomeResiduo],
+    );
+  };
 
   useEffect(() => {
     if (prefillUser) {
@@ -136,13 +169,25 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
       setErro('Informe seu Nome completo, NIF e E-mail institucional válido.');
       return;
     }
-    if (descricao.trim().length < 5) {
-      setErro('Descreva o problema encontrado com pelo menos 5 caracteres.');
-      return;
-    }
-    if (fotos.length === 0) {
-      setErro('É obrigatório anexar pelo menos 1 foto do problema para abrir a O.S.');
-      return;
+    if (isWaste) {
+      // Na coleta de resíduos, a descrição é opcional; exige-se ao menos 1 tipo e 1 foto
+      if (selectedWasteTypes.length === 0) {
+        setErro('Selecione pelo menos 1 tipo de resíduo para solicitar a coleta.');
+        return;
+      }
+      if (fotos.length === 0) {
+        setErro('É obrigatório anexar pelo menos 1 foto dos resíduos para solicitar a coleta.');
+        return;
+      }
+    } else {
+      if (descricao.trim().length < 5) {
+        setErro('Descreva o problema encontrado com pelo menos 5 caracteres.');
+        return;
+      }
+      if (fotos.length === 0) {
+        setErro('É obrigatório anexar pelo menos 1 foto do problema para abrir a O.S.');
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -162,7 +207,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               }
             : undefined,
         tipoAtendimento: 'INTERNO',
-        finalidade,
+        finalidade: isWaste ? 'COLETA' : finalidade,
         prioridade,
         solicitante: {
           nome: nome.trim(),
@@ -172,6 +217,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
         room: selectedRoom,
         descricao: descricao.trim(),
         fotosDataUrls: fotos,
+        residuosTipos: isWaste ? selectedWasteTypes : undefined,
       });
 
       setCreatedTicket(ticket);
@@ -185,6 +231,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   const handleReset = () => {
     setCreatedTicket(null);
     setDescricao('');
+    setSelectedWasteTypes([]);
     setEquipNome('');
     setEquipPatrimonio('');
     setFotos([]);
@@ -252,8 +299,31 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Categoria:</span>
-                <span className="font-semibold">{createdTicket.categoria.replace('_', ' ')}</span>
+                <span className="font-semibold">{formatCategoryLabel(createdTicket.categoria)}</span>
               </div>
+              {createdTicket.residuosTipos && createdTicket.residuosTipos.length > 0 && (
+                <div className="pt-1 space-y-1.5">
+                  <span className="text-slate-500 dark:text-slate-400 block">Tipos de resíduo:</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {createdTicket.residuosTipos.map((resNome) => {
+                      const hazardous = /contaminad|perigos/i.test(resNome);
+                      return (
+                        <span
+                          key={resNome}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                            hazardous
+                              ? 'bg-red-50 text-red-900 border-red-300 dark:bg-red-950/50 dark:text-red-200 dark:border-red-800'
+                              : 'bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-950/40 dark:text-teal-200 dark:border-teal-800'
+                          }`}
+                        >
+                          {hazardous && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                          <span>{resNome}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Fotos anexadas:</span>
                 <span className="font-semibold">{createdTicket.fotosAvaria.length}</span>
@@ -380,15 +450,20 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
                 2. Tipo de Manutenção *
               </h2>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     { id: 'PREDIAL', label: 'Predial', Icon: Building2 },
                     { id: 'EQUIPAMENTO', label: 'Equipamento', Icon: Wrench },
                     { id: 'UNIDADE_MOVEL', label: 'Unid. Móvel', Icon: Truck },
+                    { id: 'COLETA_RESIDUOS', label: 'Coleta Resíduos', Icon: Recycle },
                   ] as const
                 ).map(({ id, label, Icon }) => {
                   const active = categoria === id;
+                  const activeClasses =
+                    id === 'COLETA_RESIDUOS'
+                      ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                      : 'bg-[#b01020] text-white border-[#b01020] shadow-sm';
                   return (
                     <button
                       type="button"
@@ -396,12 +471,12 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                       onClick={() => setCategoria(id)}
                       className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 text-xs font-bold transition-all cursor-pointer ${
                         active
-                          ? 'bg-[#b01020] text-white border-[#b01020] shadow-sm'
+                          ? activeClasses
                           : 'bg-white dark:bg-slate-900 border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
                       <Icon className="w-5 h-5" />
-                      <span>{label}</span>
+                      <span className="text-center leading-tight">{label}</span>
                     </button>
                   );
                 })}
@@ -437,37 +512,95 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               )}
             </section>
 
-            {/* Finalidade & Descrição */}
+            {/* Finalidade & Descrição (ou Tipos de Resíduo quando Coleta) */}
             <section className="space-y-3">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
-                3. Detalhes do Problema
+                {isWaste ? '3. Tipos e Detalhes dos Resíduos' : '3. Detalhes do Problema'}
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA'] as FinalidadeServico[]).map((f) => (
-                  <button
-                    type="button"
-                    key={f}
-                    onClick={() => setFinalidade(f)}
-                    className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                      finalidade === f
-                        ? 'bg-[#004B8D] text-white border-[#004B8D]'
-                        : 'border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
+
+              {isWaste ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="block text-xs font-bold text-[#374151] dark:text-slate-300">
+                      Tipo(s) de Resíduo * (selecione 1 ou mais)
+                    </label>
+                    <span className="text-[11px] font-mono font-bold text-teal-700 dark:text-teal-400">
+                      {selectedWasteTypes.length} selecionado(s)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {activeWasteTypes.map((wt) => {
+                      const selected = selectedWasteTypes.includes(wt.nome);
+                      const isDanger = wt.perigoso || /contaminad|perigos/i.test(wt.nome);
+                      return (
+                        <button
+                          type="button"
+                          key={wt.id}
+                          aria-pressed={selected}
+                          onClick={() => toggleWasteType(wt.nome)}
+                          className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+                            selected
+                              ? isDanger
+                                ? 'bg-red-50 dark:bg-red-950/50 border-[#b01020] text-red-900 dark:text-red-100 ring-1 ring-[#b01020]/30 shadow-xs'
+                                : 'bg-teal-50 dark:bg-teal-950/45 border-teal-700 text-teal-900 dark:text-teal-100 ring-1 ring-teal-700/30 shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: wt.corHex }}
+                          />
+                          {isDanger && (
+                            <AlertTriangle className="w-3.5 h-3.5 text-[#b01020] dark:text-red-400 shrink-0" />
+                          )}
+                          <span className="text-left">{wt.nome}</span>
+                          {selected && (
+                            <Check
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isDanger
+                                  ? 'text-[#b01020] dark:text-red-400'
+                                  : 'text-teal-700 dark:text-teal-400'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA'] as FinalidadeServico[]).map((f) => (
+                    <button
+                      type="button"
+                      key={f}
+                      onClick={() => setFinalidade(f)}
+                      className={`min-h-[42px] px-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        finalidade === f
+                          ? 'bg-[#004B8D] text-white border-[#004B8D]'
+                          : 'border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
-                  Descrição do problema encontrado *
+                  {isWaste ? 'Descrição dos resíduos (opcional)' : 'Descrição do problema encontrado *'}
                 </label>
                 <textarea
-                  required
+                  required={!isWaste}
                   rows={3}
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
-                  placeholder="Descreva o defeito, local exato dentro do ambiente e se impede o uso da sala/equipamento."
+                  placeholder={
+                    isWaste
+                      ? 'Opcional: volume aproximado, ponto exato na oficina ou observações de manuseio.'
+                      : 'Descreva o defeito, local exato dentro do ambiente e se impede o uso da sala/equipamento.'
+                  }
                   className="w-full p-3 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#b01020]"
                 />
               </div>
@@ -477,7 +610,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
-                  4. Fotos do Problema * (mínimo 1)
+                  {isWaste ? '4. Fotos dos Resíduos * (mínimo 1)' : '4. Fotos do Problema * (mínimo 1)'}
                 </h2>
                 <span className="text-xs font-mono text-[#4b5563] dark:text-slate-400">
                   {fotos.length}/6 foto(s)
@@ -528,10 +661,20 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3.5 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60 transition-all active:scale-[0.99] cursor-pointer"
+                className={`w-full py-3.5 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60 transition-all active:scale-[0.99] cursor-pointer ${
+                  isWaste
+                    ? 'bg-teal-700 hover:bg-teal-800'
+                    : 'bg-[#b01020] hover:bg-[#8f0d19]'
+                }`}
               >
                 <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Registrando O.S....' : 'Enviar Ordem de Serviço'}</span>
+                <span>
+                  {isSubmitting
+                    ? 'Registrando O.S....'
+                    : isWaste
+                    ? 'Solicitar Coleta de Resíduos'
+                    : 'Enviar Ordem de Serviço'}
+                </span>
               </button>
               <p className="text-[11px] text-center text-[#4b5563] dark:text-slate-400 mt-2">
                 A classificação de urgência e designação do auxiliar serão definidas pelo Supervisor de Manutenção.

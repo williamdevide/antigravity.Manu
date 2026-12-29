@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
 import { UserProfile, UserRole } from '../types';
 
+export const DEMO_OWNER_EMAIL = 'williamdevide@gmail.com';
+
 interface AuthContextType {
   currentUser: UserProfile | null;
   currentRole: UserRole;
@@ -18,6 +20,7 @@ interface AuthContextType {
   isLimpeza: boolean;
   canManageUsers: boolean;
   canManageEnvsAndTags: boolean;
+  canManageDemoData: boolean;
   canTriage: boolean;
   canExecute: boolean;
   canViewAnalytics: boolean;
@@ -222,6 +225,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLimpeza,
         canManageUsers: isAdmin || isGestao || isSupervisor,
         canManageEnvsAndTags: isAdmin || isGestao || isSupervisor,
+        // Restringe controles de reset/seed de apresentação apenas ao admin autorizado
+        canManageDemoData: Boolean(
+          currentUser &&
+            currentUser.role === 'admin' &&
+            currentUser.email.trim().toLowerCase() === DEMO_OWNER_EMAIL
+        ),
         canTriage: isAdmin || isSupervisor,
         canExecute: isAdmin || isSupervisor || isAuxiliar,
         canViewAnalytics: isAdmin || isGestao || isSupervisor,

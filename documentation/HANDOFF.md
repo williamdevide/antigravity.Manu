@@ -1,23 +1,34 @@
-# HANDOFF — SIG-Manut v3.1.0 (SENAI Ourinhos 7.94)
+# HANDOFF — SIG-Manut v3.2.0 (SENAI Ourinhos 7.94)
 
 ## 1. Estado Atual e Versão
-- **Marca / Versão:** **SIG-Manut `v3.1.0`** — *Sistema Interno de Gestão - Manutenção* (logo Mamute em perfil).
+- **Marca / Versão:** **SIG-Manut `v3.2.0`** (*Sistema Interno de Gestão - Manutenção*, logo Mamute em perfil).
 - **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`).
 - **Vercel:** `https://sig-manu-senai-ourinhos.vercel.app` (`prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`).
-- **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (`main`, tag `v3.1.0`).
-- **Edge Functions ativas:** `send-web-push` e `send-os-email` (re-implantar versões endurecidas da `v3.1.0` via CLI quando desejar).
+- **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (branch atual: `main`; pronto para commit da `v3.2.0`, excluindo `media/`).
+- **Edge Functions:** `send-web-push` e `send-os-email` (re-implantar versões atualizadas).
 
-## 2. Novidades v3.1.0
-- **Hardening P0/P1 (`007_security_hardening.sql`):**
-  - Triggers `guard_profile_update`, `guard_service_order_update` e `sync_push_subscription_role`.
-  - Views `vw_*` convertidas para `security_invoker = true` e revogadas de `anon`.
-  - Overloads legados removidos; `INSERT` anônimo fechado em `audit_logs` e `in_app_notifications`; `work_logs` e `service_order_materials` escopados ao oficial designado; 10 índices de FKs adicionados.
-- **BI Completo (`Recharts` + cross-filtering):** `AnalyticsDashboard.tsx` (insight automático, 5 KPIs com delta, 5 gráficos clicáveis, drill-down ordenável, PDF Executivo) e `CleaningDashboard.tsx` (semáforo de ambientes sem limpeza, KPIs com delta, 3 gráficos clicáveis, PDF Executivo).
-- **Kanban Visual (`KanbanBoard.tsx`):** 7 colunas (incluindo `Devolvido`), mini-mapa de pílulas, setas `◀/▶`, `Compacto/Detalhado`, `Ocultar vazias` e modo `1 Coluna` no mobile.
-- **Resiliência:** `saveSettings` corrigido com `await`, `ErrorBoundary`, `React.lazy` + `Suspense`, `AuthContext` bloqueando inativos, `nodemailer` sem CVEs e headers HTTP de segurança em `vercel.json`.
+## 2. Novidades da Release `v3.2.0`
+- **Coleta de Resíduos (`009_waste_collection.sql`):**
+  - Tabela `public.waste_types` (10 tipos seed, `perigoso`, cor, ordem, Realtime), RLS segregado (`anon` sem `current_user_role()`).
+  - `service_orders.residuos_tipos text[]` + GIN, CHECKs (`COLETA_RESIDUOS` / `COLETA`), `descricao DEFAULT ''`, RPC `create_public_service_order` (drop 17 params → 18 params) e view `vw_residuos_por_tipo` (`security_invoker = true`).
+  - Frontend: `WasteDashboard.tsx` (`residuos_dash`), `WasteTypesCrud.tsx` (`residuos_tipos`), fluxo QR/Execução (`relatoOpcional`, foto obrigatória), Kanban/Analytics/Relatórios/Shell e `send-os-email/index.ts` (`escapeHtml`).
+- **Modo Apresentação (`010_demo_presentation_controls.sql`):**
+  - RPCs `admin_reset_demo_data()` e `admin_seed_demo_data()` (20 O.S. em 45 dias + 16 limpezas + 3 notificações, idempotentes, sem PII real) com trava dupla estrita (`admin`, `ativo = true`, `profiles.email` e JWT email = administrador autorizado).
+  - UI `DemoDataModal.tsx` (confirmação `ZERAR`), `SettingsModal.tsx` e `Sidebar.tsx` renderizados apenas quando `canManageDemoData === true`.
+- **Correção Realtime Local:** listeners `sigmanu:refresh:tickets`, `cleanings` e `notifications` na mesma aba no modo demonstração.
 
-## 3. Próximos Passos
-1. Re-implantar as versões endurecidas das Edge Functions (`supabase/functions/send-web-push` e `supabase/functions/send-os-email`) no Supabase.
-2. Configurar Secrets de e-mail (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` ou `RESEND_API_KEY`) no painel do Supabase.
-3. Antes do go-live definitivo, endurecer a política mínima de senhas (≥ 8 caracteres) e trocar senhas temporárias iniciais.
-*(Dados pessoais, e-mails e senhas não são armazenados neste arquivo por conformidade LGPD / PSI v.05.)*
+## 3. Validação Final (`v3.2.0`)
+- **`frontend/`:** `npm run typecheck` (`TYPECHECK_EXIT=0`), `oxlint src` (`OXLINT_SRC_EXIT=0`, 0 erros / 72 warnings), `npm run build` (`BUILD_EXIT=0`, 2974 módulos, 1.63s).
+- **Segurança & LGPD:** migrations `009` e `010`, `send-os-email` e guards `canManageDemoData` aprovados; `.env` ignorado; `PSI.pdf` e `IAG.pdf` presentes; zero novas cores roxo/violeta.
+- **QA Navegador (`1280x800` e `390x844`):** fluxos de Coleta de Resíduos e refresh local aprovados (0 erros no console e 0 HTTP 4xx/5xx).
+
+## 4. Base Anterior (`v3.1.0`)
+- Hardening `007_security_hardening.sql` (triggers guard, views `security_invoker`, índices FK), BI `AnalyticsDashboard`/`CleaningDashboard`, Kanban 7 colunas, `ErrorBoundary`, `React.lazy` e headers em `vercel.json`.
+
+## 5. Próximos Passos
+1. Aplicar `supabase/migrations/009_waste_collection.sql` e `supabase/migrations/010_demo_presentation_controls.sql` no **Supabase SQL Editor**.
+2. Re-implantar Edge Functions `supabase/functions/send-os-email` e `supabase/functions/send-web-push` e configurar secrets SMTP/`RESEND_API_KEY`.
+3. Commitar os arquivos da `v3.2.0` (excluindo `media/`), preferencialmente em branch dedicada.
+4. (Opcional) Ajustar `"lint": "oxlint src"` em `frontend/package.json` ou `ignorePatterns` em `frontend/.oxlintrc.json`.
+5. Antes do go-live definitivo, endurecer política mínima de senhas e trocar senhas temporárias iniciais.
+*(E-mails operacionais de seed e senhas não são armazenados neste arquivo por conformidade LGPD / PSI v.05.)*

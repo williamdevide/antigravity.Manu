@@ -15,6 +15,7 @@ import {
   Wrench,
   Building2,
   Truck,
+  Recycle,
 } from 'lucide-react';
 import { Ticket, OsCategory } from '../types';
 
@@ -62,7 +63,8 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
       const okQ =
         !q ||
         t.numeroOS.toLowerCase().includes(q) ||
-        t.descricao.toLowerCase().includes(q) ||
+        (t.descricao || '').toLowerCase().includes(q) ||
+        (t.residuosTipos || []).join(' ').toLowerCase().includes(q) ||
         t.ambiente.localNome.toLowerCase().includes(q) ||
         t.ambiente.codigo?.toLowerCase().includes(q) ||
         t.solicitante.nome.toLowerCase().includes(q) ||
@@ -135,6 +137,7 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
+            <option value="COLETA_RESIDUOS">Coleta de Resíduos</option>
           </select>
 
           <select
@@ -182,6 +185,8 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
                 ? Wrench
                 : ticket.categoria === 'UNIDADE_MOVEL'
                 ? Truck
+                : ticket.categoria === 'COLETA_RESIDUOS'
+                ? Recycle
                 : Building2;
 
             return (
@@ -260,8 +265,28 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
                       </div>
                     )}
 
+                    {ticket.residuosTipos && ticket.residuosTipos.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-bold text-teal-800 dark:text-teal-300">Tipos de resíduo:</span>
+                        {ticket.residuosTipos.map((tipo) => (
+                          <span
+                            key={tipo}
+                            className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-900 text-teal-800 dark:text-teal-300 font-semibold text-[11px]"
+                          >
+                            {tipo}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="p-3.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900/50 leading-relaxed whitespace-pre-wrap">
-                      {ticket.descricao}
+                      {ticket.descricao || (
+                        <span className="italic text-[#4b5563] dark:text-slate-400">
+                          {ticket.categoria === 'COLETA_RESIDUOS'
+                            ? 'Coleta de resíduos sem observação adicional.'
+                            : 'Sem descrição informada.'}
+                        </span>
+                      )}
                     </div>
                   </section>
 

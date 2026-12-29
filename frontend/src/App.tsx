@@ -19,6 +19,7 @@ import { CleaningMobileView } from './components/CleaningMobileView';
 import { PublicQRForm } from './components/PublicQRForm';
 import { TicketDetailModal } from './components/TicketDetailModal';
 import { SettingsModal } from './components/SettingsModal';
+import { DemoDataModal } from './components/DemoDataModal';
 import { SplashScreen } from './components/SplashScreen';
 import { MamutLogo, SenaiBadge } from './components/MamutLogo';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
@@ -29,6 +30,12 @@ const AnalyticsDashboard = lazy(() =>
 );
 const CleaningDashboard = lazy(() =>
   import('./components/CleaningDashboard').then((m) => ({ default: m.CleaningDashboard })),
+);
+const WasteDashboard = lazy(() =>
+  import('./components/WasteDashboard').then((m) => ({ default: m.WasteDashboard })),
+);
+const WasteTypesCrud = lazy(() =>
+  import('./components/WasteTypesCrud').then((m) => ({ default: m.WasteTypesCrud })),
 );
 const ExecutedServicesReport = lazy(() =>
   import('./components/ExecutedServicesReport').then((m) => ({ default: m.ExecutedServicesReport })),
@@ -52,6 +59,7 @@ import {
   MaintenanceService,
   DEFAULT_URGENCY_TAGS,
   DEFAULT_ROLE_DEFINITIONS,
+  DEFAULT_WASTE_TYPES,
 } from './services/maintenanceService';
 import {
   AppSection,
@@ -62,13 +70,22 @@ import {
   UserProfile,
   RoleDefinition,
   CleaningLog,
+  WasteType,
 } from './types';
 import { useAuth } from './contexts/AuthContext';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { usePushNotifications } from './hooks/usePushNotifications';
 
 export function App() {
-  const { currentUser, isDemoMode, isLoadingAuth, isLimpeza, isAuxiliar, signIn } = useAuth();
+  const {
+    currentUser,
+    isDemoMode,
+    isLoadingAuth,
+    isLimpeza,
+    isAuxiliar,
+    canManageDemoData,
+    signIn,
+  } = useAuth();
 
   const [splashDone, setSplashDone] = useState(false);
   const [currentSection, setCurrentSection] = useState<AppSection>('kanban');
@@ -81,6 +98,7 @@ export function App() {
   const [allRooms, setAllRooms] = useState<RoomEnvironment[]>([]);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [urgencyTags, setUrgencyTags] = useState<UrgencyTag[]>(DEFAULT_URGENCY_TAGS);
+  const [wasteTypes, setWasteTypes] = useState<WasteType[]>(DEFAULT_WASTE_TYPES);
   const [teamProfiles, setTeamProfiles] = useState<UserProfile[]>([]);
   const [roleDefinitions, setRoleDefinitions] = useState<RoleDefinition[]>(DEFAULT_ROLE_DEFINITIONS);
   const [cleaningLogs, setCleaningLogs] = useState<CleaningLog[]>([]);
@@ -93,6 +111,8 @@ export function App() {
   // Modais
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [demoAction, setDemoAction] = useState<'reset' | 'seed' | null>(null);
+  const [demoToast, setDemoToast] = useState<string | null>(null);
 
   // Login
   const [loginEmail, setLoginEmail] = useState('');
@@ -135,11 +155,14 @@ export function App() {
   useEffect(() => {
     const unsubRooms = MaintenanceService.subscribeRooms(setRooms);
     const unsubTags = MaintenanceService.subscribeUrgencyTags(setUrgencyTags);
+    // Inscreve antes do guard de auth porque o formulário público (QR Code anônimo) exibe tipos ativos
+    const unsubWasteTypes = MaintenanceService.subscribeWasteTypes(setWasteTypes);
 
     if (!isDemoMode && !currentUser) {
       return () => {
         unsubRooms();
         unsubTags();
+        unsubWasteTypes();
       };
     }
 
@@ -154,6 +177,7 @@ export function App() {
     return () => {
       unsubRooms();
       unsubTags();
+      unsubWasteTypes();
       unsubTickets();
       unsubAllRooms();
       unsubNotifs();
@@ -169,6 +193,12 @@ export function App() {
       if (updated) setSelectedTicket(updated);
     }
   }, [tickets]);
+
+  useEffect(() => {
+    if (!demoToast) return;
+    const timer = window.setTimeout(() => setDemoToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [demoToast]);
 
   const openMaintenanceOS = (roomCodigo?: string) => {
     setQrRoomCode(roomCodigo || null);
@@ -269,6 +299,7 @@ export function App() {
         {splashOverlay}
         <PublicQRForm
           rooms={rooms}
+          wasteTypes={wasteTypes.filter((w) => w.ativo !== false)}
           initialRoomCode={qrRoomCode}
           prefillUser={currentUser}
           backLabel={currentUser ? 'Voltar' : 'Painel'}
@@ -290,7 +321,7 @@ export function App() {
             <div className="bg-gradient-to-br from-[#0B0F19] via-[#111827] to-[#3a0a11] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-5">
                 <SenaiBadge inverted />
-                <MamutLogo size="lg" showText showSubtitle version="v3.1" inverted />
+                <MamutLogo size="lg" showText showSubtitle version="v3.2" inverted />
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed font-medium">
                   <strong className="text-white">Força e agilidade</strong> na gestão de manutenção
                   predial, equipamentos e unidades móveis. Do QR Code na sala até a aprovação final
@@ -439,6 +470,9 @@ export function App() {
       c.status === 'em_andamento' &&
       (currentUser?.role === 'admin' || c.profissionalId === currentUser?.uid),
   ).length;
+  const residuosAbertos = tickets.filter(
+    (t) => t.categoria === 'COLETA_RESIDUOS' && t.status !== 'finalizado',
+  ).length;
 
   const showQuickKpis = currentSection === 'kanban' || currentSection === 'tabela';
 
@@ -459,6 +493,10 @@ export function App() {
             }
           }}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenDemoAction={(mode) => {
+            setIsSettingsOpen(false);
+            setDemoAction(mode);
+          }}
           roleDefinitions={roleDefinitions}
           canInstallPwa={pwa.canInstall}
           onInstallPwa={() => {
@@ -476,6 +514,8 @@ export function App() {
             tags: urgencyTags.filter((t) => t.ativo !== false).length,
             users: teamProfiles.filter((u) => u.ativo !== false).length,
             limpezasAtivas: limpezasAtivasCount,
+            residuosAbertos,
+            wasteTypes: wasteTypes.filter((w) => w.ativo !== false).length,
           }}
         />
 
@@ -612,6 +652,14 @@ export function App() {
               {currentSection === 'limpeza_dash' && (
                 <CleaningDashboard logs={cleaningLogs} rooms={allRooms} />
               )}
+              {currentSection === 'residuos_dash' && (
+                <WasteDashboard
+                  tickets={tickets}
+                  wasteTypes={wasteTypes}
+                  onSelectTicket={setSelectedTicket}
+                />
+              )}
+              {currentSection === 'residuos_tipos' && <WasteTypesCrud wasteTypes={wasteTypes} />}
               {currentSection === 'qrcodes' && (
                 <QRCodeCenter rooms={rooms} onOpenQRPageForRoom={(code) => openMaintenanceOS(code)} />
               )}
@@ -632,7 +680,7 @@ export function App() {
           <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3 px-6 text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1">
               <span>
-                <strong>SIG-Manut v3.1</strong> • Sistema Interno de Gestão - Manutenção • SENAI
+                <strong>SIG-Manut v3.2</strong> • Sistema Interno de Gestão - Manutenção • SENAI
                 Ourinhos (7.94)
               </span>
               <span>PSI v.05 & LGPD • Norma FR.7.94-36</span>
@@ -651,6 +699,10 @@ export function App() {
         <SettingsModal
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
+          onOpenDemoAction={(mode) => {
+            setIsSettingsOpen(false);
+            setDemoAction(mode);
+          }}
           pushState={{
             supported: push.supported,
             permission: push.permission,
@@ -660,7 +712,32 @@ export function App() {
             onTest: push.sendLocalTestNotification,
           }}
         />
+
+        <DemoDataModal
+          mode={canManageDemoData ? demoAction : null}
+          onClose={() => setDemoAction(null)}
+          onCompleted={(msg) => setDemoToast(msg)}
+        />
       </div>
+
+      {/* Toast verde de confirmação do Modo Apresentação (posicionado à esquerda p/ não colidir com liveToastOverlay) */}
+      {demoToast && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-4 z-[90] w-[calc(100vw-2rem)] max-w-sm bg-emerald-700 text-white border border-emerald-500 rounded-2xl shadow-2xl p-4 flex items-start gap-3 print:hidden"
+        >
+          <CheckCircle2 className="w-5 h-5 text-emerald-100 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0 text-xs font-bold leading-snug">{demoToast}</div>
+          <button
+            type="button"
+            onClick={() => setDemoToast(null)}
+            aria-label="Fechar aviso"
+            className="text-emerald-100 hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {pwaPromptOverlay}
     </>

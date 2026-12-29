@@ -65,6 +65,8 @@ function formatCategoria(cat?: string): string {
       return "Equipamento";
     case "UNIDADE_MOVEL":
       return "Unidade Móvel";
+    case "COLETA_RESIDUOS":
+      return "Coleta de Resíduos";
     default:
       return cat || "Predial";
   }
@@ -361,6 +363,11 @@ Deno.serve(async (req: Request) => {
     const totalHHT = workLogs.reduce((acc: number, w: any) => acc + Number(w.horas_trabalhadas || 0), 0);
     const photos = Array.isArray(order.service_order_photos) ? order.service_order_photos : [];
     const fotosDepois = photos.filter((p: any) => p.etapa === "CONCLUSAO" || p.etapa === "EXECUCAO");
+    // Inclui os tipos de resíduo nos quadros de detalhes quando presentes na O.S.
+    const residuosDetail =
+      Array.isArray(order.residuos_tipos) && order.residuos_tipos.length > 0
+        ? [{ label: "Tipos de Resíduo", value: order.residuos_tipos.join(", ") }]
+        : [];
 
     const results: Array<{ target: string; status: string }> = [];
 
@@ -385,6 +392,7 @@ Deno.serve(async (req: Request) => {
           { label: "Categoria", value: formatCategoria(order.categoria) },
           { label: "Finalidade", value: order.finalidade },
           { label: "Bloco / Setor", value: `${order.environment_bloco} • ${order.environment_setor}` },
+          ...residuosDetail,
         ],
         highlightTitle: "Descrição do Problema",
         highlightBody: order.descricao,
@@ -419,6 +427,7 @@ Deno.serve(async (req: Request) => {
           { label: "HHT Contabilizada", value: `${totalHHT.toFixed(2)}h` },
           { label: "Fotos Depois", value: `${fotosDepois.length} foto(s)` },
           { label: "Solicitante", value: order.solicitante_nome },
+          ...residuosDetail,
         ],
         highlightTitle: "Relato do Serviço Realizado",
         highlightBody: order.relato_tecnico || "Sem relato informado.",
@@ -472,6 +481,7 @@ Deno.serve(async (req: Request) => {
             { label: "Aprovado por", value: order.aprovado_por_nome || "Supervisão" },
             { label: "Tempo Total (HHT)", value: `${totalHHT.toFixed(2)}h` },
             { label: "Categoria", value: formatCategoria(order.categoria) },
+            ...residuosDetail,
           ],
           highlightTitle: "Serviço Realizado",
           highlightBody: order.relato_tecnico || "Serviço concluído conforme padrão SENAI.",
@@ -505,6 +515,7 @@ Deno.serve(async (req: Request) => {
             { label: "Solicitante", value: `${order.solicitante_nome} (NIF ${order.solicitante_nif})` },
             { label: "HHT Total", value: `${totalHHT.toFixed(2)}h` },
             { label: "Parecer", value: order.avaliacao_status || "APROVADO" },
+            ...residuosDetail,
           ],
           highlightTitle: "Relato Técnico",
           highlightBody: order.relato_tecnico || "Sem relato adicional.",

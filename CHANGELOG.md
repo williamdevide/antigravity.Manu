@@ -2,6 +2,33 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [3.2.0] - 2026-12-29
+
+### Added
+- **Módulo de Coleta de Resíduos (`COLETA_RESIDUOS` / `COLETA`):**
+  - Migration `supabase/migrations/009_waste_collection.sql` (idempotente): catálogo `public.waste_types` (seed com 10 tipos de resíduo e indicador de periculosidade), RLS segregado (`anon` sem `current_user_role()`), Realtime habilitado, coluna `service_orders.residuos_tipos text[]` com índice GIN, constraints CHECK atualizadas, RPC `create_public_service_order` (drop da assinatura antiga de 17 params e recriação com 18 params) e view `public.vw_residuos_por_tipo` (`security_invoker = true`).
+  - **Abertura Pública via QR Code (`PublicQRForm.tsx`):** 4ª categoria `Coleta Resíduos` ocultando `Finalidade`/equipamento, exigindo `>= 1` tipo de resíduo e `>= 1` foto com descrição opcional.
+  - **Execução do Oficial (`OfficialExecutionView.tsx`, `AuxiliarMobileView.tsx`, `TicketDetailModal.tsx`):** exibição de chips coloridos e alerta para perigosos, presets rápidos de coleta e `completeExecution` com `{ relatoOpcional: isWaste }` (mantendo foto obrigatória).
+  - **BI & Gestão:** `WasteDashboard.tsx` (`residuos_dash`, 5 KPIs com delta, 4 gráficos Recharts com cross-filter clicável, PDF/CSV) e `WasteTypesCrud.tsx` (`residuos_tipos`, CRUD Realtime), integrados a `KanbanBoard.tsx`, `AnalyticsDashboard.tsx`, `ExecutedServicesReport.tsx`, `Navbar.tsx`, `Sidebar.tsx` e `App.tsx`.
+  - Edge Function `supabase/functions/send-os-email/index.ts` atualizada para exibir categoria `Coleta de Resíduos` e `Tipos de Resíduo` com `escapeHtml` preservado.
+- **Modo Apresentação (Exclusivo Administrador Autorizado):**
+  - Migration `supabase/migrations/010_demo_presentation_controls.sql`: RPCs `admin_reset_demo_data()` (zera tabelas operacionais preservando cadastros estruturais e reinicia `service_order_seq` em `1`) e `admin_seed_demo_data()` (Pacote Executivo idempotente: 20 O.S. em 45 dias cobrindo os 4 tipos, 7 status e 10 tipos de resíduo + 16 `cleaning_logs` + 3 notificações, sem PII real).
+  - `DemoDataModal.tsx` (confirmação obrigatória digitando `ZERAR` para reset), seção dedicada em `SettingsModal.tsx` e bloco compacto em `Sidebar.tsx`, conectados em `App.tsx` com toast de feedback (`role="status"`).
+  - `DEMO_OWNER_EMAIL` e flag `canManageDemoData` adicionados em `AuthContext.tsx`.
+
+### Changed
+- Versão atualizada para **`3.2.0`** em `package.json`, `frontend/package.json`, `SplashScreen.tsx`, `Sidebar.tsx` e `App.tsx`.
+- `maintenanceService.ts` ampliado com `DEFAULT_WASTE_TYPES`, 3 tickets demo `COLETA_RESIDUOS` sem PII, CRUD/Realtime de `waste_types`, `resetOperationalData()` e `seedDemoPresentationData()` (Supabase + fallback local).
+
+### Security
+- Trava dupla estrita em `admin_reset_demo_data()` e `admin_seed_demo_data()` (`auth.uid() IS NOT NULL`, `profiles.role = 'admin'`, `profiles.ativo = true`, `profiles.email` e `auth.jwt() ->> 'email'` iguais ao administrador autorizado `williamdevide@gmail.com`), com `SECURITY DEFINER SET search_path = public` e `REVOKE ALL ... FROM PUBLIC, anon`.
+- Botões e modal do Modo Apresentação fora do DOM para qualquer usuário sem `canManageDemoData === true`.
+- `009_waste_collection.sql` sem `current_user_role()` em policies `anon`, view `vw_residuos_por_tipo` com `security_invoker = true` e `REVOKE ALL FROM PUBLIC, anon`.
+- Zero novas cores roxo/violeta, zero segredos hardcoded e zero PII real em seeds/fixtures.
+
+### Fixed
+- Atualização instantânea na mesma aba no modo Demonstração Local (`localStorage` + `BroadcastChannel` não dispara na própria aba): listeners `sigmanu:refresh:tickets`, `sigmanu:refresh:cleanings` e `sigmanu:refresh:notifications` adicionados em `subscribeTickets`, `subscribeCleaningLogs` e `subscribeNotifications`.
+
 ## [3.1.0] - 2026-12-22
 
 ### Added

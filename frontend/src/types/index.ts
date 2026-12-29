@@ -14,6 +14,8 @@ export type AppSection =
   | 'indicadores'
   | 'limpeza_painel'
   | 'limpeza_dash'
+  | 'residuos_dash'
+  | 'residuos_tipos'
   | 'qrcodes'
   | 'ambientes'
   | 'etiquetas'
@@ -49,7 +51,7 @@ export interface CleaningLog {
   observacao?: string;
 }
 
-export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL';
+export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL' | 'COLETA_RESIDUOS';
 
 export type TicketStatus =
   | 'novo'
@@ -62,7 +64,7 @@ export type TicketStatus =
 
 export type TipoAtendimento = 'INTERNO' | 'EXTERNO';
 
-export type FinalidadeServico = 'PREDITIVA' | 'PREVENTIVA' | 'CORRETIVA' | 'MELHORIA';
+export type FinalidadeServico = 'PREDITIVA' | 'PREVENTIVA' | 'CORRETIVA' | 'MELHORIA' | 'COLETA';
 
 export type Prioridade = 'BAIXA' | 'MEDIA' | 'ALTA' | 'URGENTE' | 'EMERGENCIA';
 
@@ -108,6 +110,16 @@ export interface UrgencyTag {
   corHex: string;
   nivel: number;
   slaHoras?: number | null;
+  ativo?: boolean;
+}
+
+export interface WasteType {
+  id: string;
+  nome: string;
+  slug: string;
+  corHex: string;
+  perigoso: boolean;
+  ordem: number;
   ativo?: boolean;
 }
 
@@ -174,6 +186,8 @@ export interface Ticket {
   prioridade: Prioridade;
   status: TicketStatus;
   etiquetas: string[];
+  // Lista de nomes dos tipos de resíduo selecionados em demandas COLETA_RESIDUOS
+  residuosTipos?: string[];
   necessidadeAvaliada?: string;
 
   // Solicitante (abertura pública via QR Code)

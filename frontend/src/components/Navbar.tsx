@@ -32,6 +32,8 @@ const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = 
   indicadores: { title: 'Indicadores & HHT', subtitle: 'Métricas de atendimento e hora-homem trabalhada' },
   limpeza_painel: { title: 'Limpeza & O.S.', subtitle: 'Atendimento de limpeza ou abertura de manutenção' },
   limpeza_dash: { title: 'Painel de Limpezas', subtitle: 'Limpezas por ambiente, profissional e tempo médio' },
+  residuos_dash: { title: 'Painel de Resíduos', subtitle: 'Análise de coletas de resíduos por tipo, ambiente e período' },
+  residuos_tipos: { title: 'Tipos de Resíduos', subtitle: 'Cadastro dos tipos de resíduos disponíveis para coleta via QR Code' },
   qrcodes: { title: 'Central de QR Codes', subtitle: 'Visualização em grade e exportação em PDF A4' },
   ambientes: { title: 'Ambientes & Salas', subtitle: 'Cadastro de salas, oficinas, laboratórios e unidades móveis' },
   etiquetas: { title: 'Grau de Necessidade', subtitle: 'Etiquetas de urgência com cor, nível e SLA' },

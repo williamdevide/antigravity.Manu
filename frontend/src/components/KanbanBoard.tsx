@@ -12,6 +12,7 @@ import {
   Building2,
   Wrench,
   Truck,
+  Recycle,
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
@@ -151,7 +152,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const filteredTickets = tickets.filter((t) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch =
-      t.descricao.toLowerCase().includes(term) ||
+      (t.descricao || '').toLowerCase().includes(term) ||
+      (t.residuosTipos || []).join(' ').toLowerCase().includes(term) ||
       t.numeroOS.toLowerCase().includes(term) ||
       t.ambiente.localNome.toLowerCase().includes(term) ||
       (t.equipamento?.nome || '').toLowerCase().includes(term) ||
@@ -167,7 +169,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     numeroOS: (t) => t.numeroOS,
     categoria: (t) => t.categoria,
     ambiente: (t) => t.ambiente.localNome,
-    descricao: (t) => t.descricao,
+    descricao: (t) => t.descricao || (t.residuosTipos || []).join(', ') || (t.categoria === 'COLETA_RESIDUOS' ? 'Coleta de resíduos' : ''),
     prioridade: (t) => PRIORITY_WEIGHT[t.prioridade] ?? 0,
     totalHHT: (t) => t.totalHHT || 0,
     status: (t) => t.status,
@@ -220,6 +222,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       PREDIAL: { label: 'Predial', Icon: Building2, cls: 'text-[#004B8D] dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-900' },
       EQUIPAMENTO: { label: 'Equipamento', Icon: Wrench, cls: 'text-[#b01020] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-900' },
       UNIDADE_MOVEL: { label: 'Unid. Móvel', Icon: Truck, cls: 'text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-900' },
+      COLETA_RESIDUOS: { label: 'Coleta Resíduos', Icon: Recycle, cls: 'text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-900' },
     }[cat];
     const Icon = cfg.Icon;
     return (
@@ -258,6 +261,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
+            <option value="COLETA_RESIDUOS">Coleta de Resíduos</option>
           </select>
           <select value={filterPrioridade} onChange={(e) => setFilterPrioridade(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none">
             <option value="TODAS">Todas Prioridades</option>
@@ -431,6 +435,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             {!compact && (
                               <div className="flex flex-wrap gap-1">
                                 {renderCategoryBadge(ticket.categoria)}
+                                {(ticket.residuosTipos || []).slice(0, 2).map((tipo) => (
+                                  <span
+                                    key={tipo}
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-900"
+                                  >
+                                    {tipo}
+                                  </span>
+                                ))}
+                                {(ticket.residuosTipos || []).length > 2 && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/60 text-teal-900 dark:text-teal-200">
+                                    +{(ticket.residuosTipos || []).length - 2}
+                                  </span>
+                                )}
                                 {ticket.etiquetas.slice(0, 2).map((tag) => (
                                   <span key={tag} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#374151] dark:text-slate-300">
                                     {tag}
@@ -446,7 +463,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
                             {!compact && (
                               <p className="text-xs text-[#374151] dark:text-slate-300 line-clamp-2 leading-relaxed">
-                                {ticket.descricao}
+                                {ticket.descricao || (ticket.categoria === 'COLETA_RESIDUOS' ? 'Coleta de resíduos' : '')}
                               </p>
                             )}
 
@@ -536,8 +553,29 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">{renderCategoryBadge(t.categoria)}</td>
                     <td className="py-3 px-4 font-semibold whitespace-nowrap">{t.ambiente.localNome}</td>
-                    <td className="py-3 px-4 max-w-xs truncate text-[#374151] dark:text-slate-300">
-                      {t.descricao}
+                    <td className="py-3 px-4 max-w-xs text-[#374151] dark:text-slate-300">
+                      <div className="space-y-1">
+                        {t.residuosTipos && t.residuosTipos.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {t.residuosTipos.slice(0, 2).map((tipo) => (
+                              <span
+                                key={tipo}
+                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-900"
+                              >
+                                {tipo}
+                              </span>
+                            ))}
+                            {t.residuosTipos.length > 2 && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/60 text-teal-900 dark:text-teal-200">
+                                +{t.residuosTipos.length - 2}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <div className="truncate">
+                          {t.descricao || (t.categoria === 'COLETA_RESIDUOS' ? 'Coleta de resíduos' : '')}
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-4">
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${getPriorityBadge(t.prioridade)}`}>

@@ -8,6 +8,8 @@ import {
   Wrench,
   Building2,
   Truck,
+  Recycle,
+  AlertTriangle,
   ChevronRight,
   RotateCcw,
 } from 'lucide-react';
@@ -168,12 +170,17 @@ export const AuxiliarMobileView: React.FC<AuxiliarMobileViewProps> = ({ tickets 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {filtrados.map((ticket) => {
+            const isWaste = ticket.categoria === 'COLETA_RESIDUOS';
             const CatIcon =
               ticket.categoria === 'EQUIPAMENTO'
                 ? Wrench
                 : ticket.categoria === 'UNIDADE_MOVEL'
                 ? Truck
+                : isWaste
+                ? Recycle
                 : Building2;
+            const categoryLabel = isWaste ? 'Coleta Resíduos' : ticket.categoria.replace('_', ' ');
+            const residuos = ticket.residuosTipos || [];
             const isRunning = ticket.status === 'em_execucao';
             const activeStart = ticket.execucao?.emAndamentoDesde || ticket.execucao?.dataInicio;
 
@@ -217,17 +224,55 @@ export const AuxiliarMobileView: React.FC<AuxiliarMobileViewProps> = ({ tickets 
                     <span className="truncate">{ticket.ambiente.localNome}</span>
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-[#4b5563] dark:text-slate-400 mt-1">
-                    <span className="inline-flex items-center gap-1 font-semibold">
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        isWaste ? 'text-teal-700 dark:text-teal-400' : ''
+                      }`}
+                    >
                       <CatIcon className="w-3 h-3" />
-                      {ticket.categoria.replace('_', ' ')}
+                      {categoryLabel}
                     </span>
                     <span>•</span>
                     <span className="truncate">{ticket.ambiente.bloco}</span>
                   </div>
                 </div>
 
+                {residuos.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {residuos.slice(0, 3).map((resNome) => {
+                      const hazardous = /contaminad|perigos/i.test(resNome);
+                      return (
+                        <span
+                          key={resNome}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            hazardous
+                              ? 'bg-red-50 text-red-900 border-red-300 dark:bg-red-950/50 dark:text-red-200 dark:border-red-800'
+                              : 'bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-950/40 dark:text-teal-200 dark:border-teal-800'
+                          }`}
+                        >
+                          {hazardous && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                          <span className="truncate max-w-[140px]">{resNome}</span>
+                        </span>
+                      );
+                    })}
+                    {residuos.length > 3 && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-[#374151] dark:text-slate-300">
+                        +{residuos.length - 3}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <p className="text-xs sm:text-sm text-[#374151] dark:text-slate-300 line-clamp-2">
-                  {ticket.descricao}
+                  {ticket.descricao?.trim() ? (
+                    ticket.descricao
+                  ) : (
+                    <span className="italic text-[#64748b] dark:text-slate-400">
+                      {isWaste
+                        ? 'Coleta de resíduos solicitada (sem observações adicionais).'
+                        : 'Sem descrição adicional.'}
+                    </span>
+                  )}
                 </p>
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">

@@ -13,11 +13,13 @@ import {
   Wrench,
   Building2,
   Truck,
+  Recycle,
+  AlertTriangle,
   X,
   AlertCircle,
 } from 'lucide-react';
 import { StatusMaterial, Ticket } from '../types';
-import { MaintenanceService } from '../services/maintenanceService';
+import { MaintenanceService, DEFAULT_WASTE_TYPES } from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
 import { compressImageFile } from '../utils/imageCompress';
 
@@ -40,6 +42,21 @@ const QUICK_RELATOS = [
   'Manutenção preventiva concluída conforme padrão.',
   'Reparo predial finalizado e área higienizada.',
 ];
+
+const WASTE_QUICK_RELATOS = [
+  'Resíduos coletados e encaminhados à central de descarte.',
+  'Material separado e área liberada limpa.',
+  'Resíduo perigoso acondicionado conforme procedimento.',
+];
+
+function getWasteMeta(nome: string): { corHex: string; perigoso: boolean } {
+  const known = DEFAULT_WASTE_TYPES.find((w) => w.nome.toLowerCase() === nome.toLowerCase());
+  const perigoso = Boolean(known?.perigoso) || /contaminad|perigos/i.test(nome);
+  return {
+    corHex: known?.corHex || (perigoso ? '#b01020' : '#0f766e'),
+    perigoso,
+  };
+}
 
 export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
   ticket,
@@ -160,15 +177,19 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
     setMatQtd(1);
   };
 
+  const isWaste = ticket.categoria === 'COLETA_RESIDUOS';
   const hasPhoto = fotos.length > 0;
   const hasRelato = relato.trim().length >= 3;
-  const readyToFinish = hasPhoto && hasRelato;
+  // Na coleta de resíduos apenas a foto de comprovação é obrigatória; relato é opcional
+  const readyToFinish = isWaste ? hasPhoto : hasPhoto && hasRelato;
 
   const handleFinish = async () => {
     if (!currentUser) return;
     if (!readyToFinish) {
       setErro(
-        !hasPhoto && !hasRelato
+        isWaste
+          ? 'Tire ou selecione pelo menos 1 foto dos resíduos coletados para encerrar.'
+          : !hasPhoto && !hasRelato
           ? 'Adicione pelo menos 1 foto e descreva o que foi realizado para encerrar.'
           : !hasPhoto
           ? 'Tire ou selecione pelo menos 1 foto do serviço realizado.'
@@ -187,6 +208,7 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
         fotos,
         currentUser,
         activeStart,
+        { relatoOpcional: isWaste },
       );
       onBack(`O.S. ${ticket.numeroOS} concluída! Tempo contabilizado e enviada para a supervisão.`);
     } catch (err: any) {
@@ -201,7 +223,13 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
       ? Wrench
       : ticket.categoria === 'UNIDADE_MOVEL'
       ? Truck
+      : ticket.categoria === 'COLETA_RESIDUOS'
+      ? Recycle
       : Building2;
+
+  const categoryLabel = isWaste ? 'Coleta Resíduos' : ticket.categoria.replace('_', ' ');
+  const residuos = ticket.residuosTipos || [];
+  const quickRelatos = isWaste ? WASTE_QUICK_RELATOS : QUICK_RELATOS;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-10">
@@ -247,9 +275,13 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#4b5563] dark:text-slate-400">
               <span>{ticket.ambiente.bloco}</span>
               <span>•</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-[#004B8D] dark:text-sky-400">
+              <span
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  isWaste ? 'text-teal-700 dark:text-teal-400' : 'text-[#004B8D] dark:text-sky-400'
+                }`}
+              >
                 <CatIcon className="w-3.5 h-3.5" />
-                {ticket.categoria.replace('_', ' ')}
+                {categoryLabel}
               </span>
               {ticket.equipamento?.nome && (
                 <>
@@ -261,8 +293,44 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
           </div>
         </div>
 
+        {residuos.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold uppercase text-[#4b5563] dark:text-slate-400">
+              Tipos de Resíduo
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {residuos.map((resNome) => {
+                const meta = getWasteMeta(resNome);
+                return (
+                  <span
+                    key={resNome}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                      meta.perigoso
+                        ? 'bg-red-50 text-red-900 border-red-300 dark:bg-red-950/50 dark:text-red-200 dark:border-red-800'
+                        : 'bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-950/40 dark:text-teal-200 dark:border-teal-800'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: meta.corHex }}
+                    />
+                    {meta.perigoso && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                    <span>{resNome}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#d8d9e0] dark:border-slate-700 text-sm leading-relaxed">
-          {ticket.descricao}
+          {ticket.descricao?.trim() ? (
+            ticket.descricao
+          ) : (
+            <span className="italic text-[#64748b] dark:text-slate-400">
+              Coleta de resíduos solicitada (sem observações adicionais).
+            </span>
+          )}
         </div>
 
         {ticket.necessidadeAvaliada && (
@@ -277,7 +345,7 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
         {ticket.fotosAvaria.length > 0 && (
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold uppercase text-[#4b5563] dark:text-slate-400">
-              Fotos do Problema (Antes)
+              {isWaste ? 'Fotos dos Resíduos (Antes)' : 'Fotos do Problema (Antes)'}
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {ticket.fotosAvaria.map((url, idx) => (
@@ -362,7 +430,7 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
         )}
       </section>
 
-      {/* CARD 3: Encerramento Visual (2 itens obrigatórios) */}
+      {/* CARD 3: Encerramento Visual */}
       {isRunning && (
         <section
           ref={checklistRef}
@@ -371,7 +439,9 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-extrabold text-sm sm:text-base">Finalizar Serviço</h3>
             <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[#374151] dark:text-slate-300">
-              {(hasPhoto ? 1 : 0) + (hasRelato ? 1 : 0)}/2 obrigatórios
+              {isWaste
+                ? `${hasPhoto ? 1 : 0}/1 obrigatório`
+                : `${(hasPhoto ? 1 : 0) + (hasRelato ? 1 : 0)}/2 obrigatórios`}
             </span>
           </div>
 
@@ -388,7 +458,11 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
                 <CheckCircle2
                   className={`w-4 h-4 ${hasPhoto ? 'text-emerald-600' : 'text-slate-400'}`}
                 />
-                <span>1. Foto(s) do serviço realizado *</span>
+                <span>
+                  {isWaste
+                    ? '1. Foto(s) dos resíduos coletados *'
+                    : '1. Foto(s) do serviço realizado *'}
+                </span>
               </span>
               <span className="font-mono text-[#4b5563] dark:text-slate-400">{fotos.length}/6</span>
             </div>
@@ -431,11 +505,13 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
             )}
           </div>
 
-          {/* Item 2: Descrição do realizado */}
+          {/* Item 2: Descrição do realizado (opcional para coleta de resíduos) */}
           <div
             className={`p-3.5 rounded-2xl border-2 space-y-2.5 transition-colors ${
               hasRelato
                 ? 'border-emerald-400/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                : isWaste
+                ? 'border-slate-200 dark:border-slate-700'
                 : 'border-dashed border-slate-300 dark:border-slate-700'
             }`}
           >
@@ -443,19 +519,27 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
               <CheckCircle2
                 className={`w-4 h-4 ${hasRelato ? 'text-emerald-600' : 'text-slate-400'}`}
               />
-              <span>2. Descrição do que foi realizado *</span>
+              <span>
+                {isWaste
+                  ? '2. Observações da coleta (opcional)'
+                  : '2. Descrição do que foi realizado *'}
+              </span>
             </div>
 
             <textarea
               rows={3}
               value={relato}
               onChange={(e) => setRelato(e.target.value)}
-              placeholder="Ex: Trocado disjuntor 20A, reaperto nos bornes e teste de carga OK."
+              placeholder={
+                isWaste
+                  ? 'Opcional: destinação, volume aproximado ou observações de segurança.'
+                  : 'Ex: Trocado disjuntor 20A, reaperto nos bornes e teste de carga OK.'
+              }
               className="w-full p-3 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-600"
             />
 
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_RELATOS.map((q) => (
+              {quickRelatos.map((q) => (
                 <button
                   type="button"
                   key={q}

@@ -19,6 +19,9 @@ import {
   Download,
   Wrench,
   FolderCog,
+  Recycle,
+  Database,
+  Trash2,
 } from 'lucide-react';
 import { AppSection, RoleDefinition } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -31,6 +34,7 @@ interface SidebarProps {
   isOpen: boolean;
   onCloseMobile: () => void;
   onOpenSettings: () => void;
+  onOpenDemoAction?: (mode: 'reset' | 'seed') => void;
   roleDefinitions: RoleDefinition[];
   canInstallPwa?: boolean;
   onInstallPwa?: () => void;
@@ -42,6 +46,8 @@ interface SidebarProps {
     tags: number;
     users: number;
     limpezasAtivas: number;
+    residuosAbertos?: number;
+    wasteTypes?: number;
   };
 }
 
@@ -71,13 +77,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onCloseMobile,
   onOpenSettings,
+  onOpenDemoAction,
   roleDefinitions,
   canInstallPwa = false,
   onInstallPwa,
   counts,
 }) => {
-  const { currentUser, currentRole, isAdmin, isLimpeza, isAuxiliar, canViewAnalytics, signOut } =
-    useAuth();
+  const {
+    currentUser,
+    currentRole,
+    isAdmin,
+    isLimpeza,
+    isAuxiliar,
+    canViewAnalytics,
+    canManageDemoData,
+    signOut,
+  } = useAuth();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     if (typeof window !== 'undefined') {
@@ -188,6 +203,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           Icon: BarChart3,
           show: canViewAnalytics,
         },
+        {
+          id: 'residuos_dash',
+          section: 'residuos_dash',
+          label: 'Painel de Resíduos',
+          Icon: Recycle,
+          badge: counts.residuosAbertos,
+          show: canViewAnalytics,
+        },
       ],
     },
     {
@@ -224,6 +247,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: 'Grau de Necessidade',
           Icon: Tags,
           badge: counts.tags,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'residuos_tipos',
+          section: 'residuos_tipos',
+          label: 'Tipos de Resíduos',
+          Icon: Recycle,
+          badge: counts.wasteTypes,
           show: canViewAnalytics,
         },
         {
@@ -297,7 +328,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Cabeçalho com Logo Mamute + SIG-Manut */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-[#d8d9e0] dark:border-slate-800 shrink-0">
-          <MamutLogo size="sm" showText showSubtitle version="v3.1" />
+          <MamutLogo size="sm" showText showSubtitle version="v3.2" />
           <button
             type="button"
             onClick={onCloseMobile}
@@ -414,6 +445,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Rodapé do usuário */}
         <div className="p-3 border-t border-[#d8d9e0] dark:border-slate-800 space-y-2 shrink-0">
+          {/* Bloco exclusivo do administrador autorizado para reset/seed de apresentação */}
+          {canManageDemoData && (
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#d8d9e0] dark:border-slate-700 space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4b5563] dark:text-slate-400">
+                Modo Apresentação
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenDemoAction?.('seed');
+                    onCloseMobile();
+                  }}
+                  className="min-h-[38px] px-2 rounded-lg bg-[#004B8D] hover:bg-[#003a6e] text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Database className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Inserir Exemplo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenDemoAction?.('reset');
+                    onCloseMobile();
+                  }}
+                  className="min-h-[38px] px-2 rounded-lg border border-red-300 dark:border-red-900 text-[#b01020] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Zerar Dados</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#d8d9e0] dark:border-slate-700/70">
             <div className="text-xs font-bold truncate">{currentUser?.nome || 'Usuário'}</div>
             <div className="text-[11px] text-[#4b5563] dark:text-slate-400 flex items-center justify-between mt-0.5 gap-1">
