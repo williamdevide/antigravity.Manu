@@ -80,6 +80,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfile | null>(null);
   const [nome, setNome] = useState('');
+  const [username, setUsername] = useState('');
   const [cargo, setCargo] = useState('');
   const [email, setEmail] = useState('');
   const [nif, setNif] = useState('');
@@ -145,6 +146,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
       const okQ =
         !q ||
         u.nome.toLowerCase().includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
         (u.cargo || '').toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.nif.toLowerCase().includes(q);
@@ -169,6 +171,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
   const openCreate = () => {
     setEditing(null);
     setNome('');
+    setUsername('');
     setCargo('');
     setEmail('');
     setNif('');
@@ -188,6 +191,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
   const openEdit = (u: UserProfile) => {
     setEditing(u);
     setNome(u.nome);
+    setUsername(u.username || '');
     setCargo(u.cargo || '');
     setEmail(u.email);
     setNif(u.nif);
@@ -284,6 +288,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
       if (editing) {
         await MaintenanceService.updateTeamUser(editing.uid, {
           nome,
+          username,
           cargo,
           nif,
           role,
@@ -310,6 +315,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
       } else {
         await MaintenanceService.createTeamUser({
           nome,
+          username,
           cargo,
           email,
           nif,
@@ -435,6 +441,11 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
                               </span>
                             )}
                           </div>
+                          {u.username && (
+                            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                              @{u.username}
+                            </div>
+                          )}
                           {userCerts.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1 mt-0.5">
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#004B8D] dark:text-sky-300">
@@ -620,16 +631,43 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
                 </div>
               </div>
 
-              {!editing && (
+              {!editing ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">E-mail institucional *</label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nome@sp.senai.br"
+                      className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Usuário de login (opcional)</label>
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Ex.: luis.andre (auto pelo nome)"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              ) : (
                 <div>
-                  <label className="block text-xs font-bold mb-1">E-mail institucional *</label>
+                  <label className="block text-xs font-bold mb-1">Usuário de login (opcional)</label>
                   <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nome@sp.senai.br"
-                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Ex.: luis.andre"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
                   />
                 </div>
               )}

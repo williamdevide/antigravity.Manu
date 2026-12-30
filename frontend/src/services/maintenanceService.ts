@@ -905,6 +905,7 @@ function mapProfileRow(p: any): UserProfile {
   return {
     uid: p.id,
     nome: p.nome,
+    username: p.username || undefined,
     cargo: p.cargo || undefined,
     email: p.email,
     nif: p.nif,
@@ -3699,6 +3700,7 @@ export const MaintenanceService = {
 
   async createTeamUser(input: {
     nome: string;
+    username?: string;
     cargo?: string;
     email: string;
     nif: string;
@@ -3713,6 +3715,7 @@ export const MaintenanceService = {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.rpc('admin_create_user', {
         p_nome: input.nome,
+        p_username: input.username?.trim().toLowerCase() || null,
         p_cargo: input.cargo || null,
         p_email: input.email,
         p_nif: input.nif,
@@ -3733,6 +3736,7 @@ export const MaintenanceService = {
     list.push({
       uid: `usr_${Date.now()}`,
       nome: input.nome.trim(),
+      username: input.username?.trim().toLowerCase() || undefined,
       cargo: input.cargo?.trim() || undefined,
       email: input.email.trim().toLowerCase(),
       nif: input.nif.trim(),
@@ -3753,6 +3757,7 @@ export const MaintenanceService = {
     uid: string,
     input: {
       nome: string;
+      username?: string;
       cargo?: string;
       nif: string;
       role: 'admin' | 'gestao' | 'supervisor' | 'auxiliar' | 'limpeza';
@@ -3769,6 +3774,7 @@ export const MaintenanceService = {
       const { error } = await supabase.rpc('admin_update_user', {
         p_user_id: uid,
         p_nome: input.nome,
+        p_username: input.username !== undefined ? input.username.trim().toLowerCase() : null,
         p_cargo: input.cargo || null,
         p_nif: input.nif,
         p_role: input.role,
@@ -3795,6 +3801,7 @@ export const MaintenanceService = {
           ? {
               ...u,
               nome: input.nome.trim(),
+              username: input.username !== undefined ? input.username.trim().toLowerCase() || undefined : u.username,
               cargo: input.cargo?.trim() || undefined,
               nif: input.nif.trim(),
               role: input.role,

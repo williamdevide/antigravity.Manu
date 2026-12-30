@@ -170,6 +170,7 @@ export interface ArptData {
 export interface UserProfile {
   uid: string;
   nome: string;
+  username?: string;
   cargo?: string;
   email: string;
   nif: string;

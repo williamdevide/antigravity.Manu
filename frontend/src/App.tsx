@@ -440,7 +440,7 @@ export function App() {
                   Acessar o Painel
                 </h1>
                 <p className="text-xs text-[#4b5563] dark:text-slate-400 mt-1">
-                  Entre com seu e-mail institucional para acompanhar ordens de serviço ou limpeza.
+                  Entre com seu nome de usuário ou e-mail institucional para acompanhar ordens de serviço ou limpeza.
                 </p>
               </div>
 
@@ -456,15 +456,17 @@ export function App() {
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-bold mb-1 text-[#374151] dark:text-slate-300">
-                    E-mail institucional
+                    Usuário ou E-mail
                   </label>
                   <input
-                    type="email"
+                    type="text"
                     required
-                    autoComplete="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="nome@sp.senai.br"
+                    placeholder="Ex.: william, luis.andre ou nome@sp.senai.br"
                     className="w-full p-3 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#b01020]"
                   />
                 </div>

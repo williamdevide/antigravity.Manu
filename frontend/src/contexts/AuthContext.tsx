@@ -129,6 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser({
       uid: data.id,
       nome: data.nome,
+      username: data.username || undefined,
       cargo: data.cargo || undefined,
       email: data.email,
       nif: data.nif,
@@ -201,13 +202,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(DEMO_USERS[role]);
   };
 
-  const signIn = async (email: string, password: string): Promise<{ error?: string }> => {
+  const signIn = async (identifier: string, password: string): Promise<{ error?: string }> => {
     if (!isSupabaseConfigured || !supabase) {
       setCurrentUser(DEMO_USERS.admin);
       return {};
     }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return { error: error.message };
+    const clean = identifier.trim();
+    if (!clean) return { error: 'Informe seu nome de usuário ou e-mail.' };
+
+    let resolvedEmail = clean.toLowerCase();
+    if (!clean.includes('@')) {
+      const { data: resolved, error: resolveErr } = await supabase.rpc('resolve_login_email', {
+        p_identifier: clean,
+      });
+      if (resolveErr) return { error: resolveErr.message };
+      if (resolved?.status === 'ambiguous') {
+        return {
+          error:
+            'Mais de um usuário encontrado com este nome. Entre usando seu nome de usuário completo ou e-mail.',
+        };
+      }
+      if (resolved?.status !== 'ok' || !resolved?.email) {
+        return { error: 'Usuário/e-mail ou senha inválidos.' };
+      }
+      resolvedEmail = String(resolved.email);
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({ email: resolvedEmail, password });
+    if (error) {
+      const msg = /invalid login credentials/i.test(error.message)
+        ? 'Usuário/e-mail ou senha inválidos.'
+        : error.message;
+      return { error: msg };
+    }
     return {};
   };
 
