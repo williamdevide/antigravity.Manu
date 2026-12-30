@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = [
+  "https://sigmanut-senai.vercel.app",
   "https://sig-manu-senai-ourinhos.vercel.app",
   "http://localhost:5173",
   "http://localhost:4173",
@@ -11,7 +12,7 @@ function getCorsHeaders(req: Request) {
   const origin = req.headers.get("Origin") || "";
   const isAllowed =
     ALLOWED_ORIGINS.includes(origin) ||
-    /^https:\/\/sig-manu-senai-ourinhos[a-z0-9-]*\.vercel\.app$/i.test(origin);
+    /^https:\/\/(sigmanut-senai|sig-manu-senai-ourinhos)[a-z0-9-]*\.vercel\.app$/i.test(origin);
   return {
     "Access-Control-Allow-Origin": isAllowed ? origin : ALLOWED_ORIGINS[0],
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

@@ -3,7 +3,7 @@
 ## 1. Estado Atual e Versão
 - **Marca / Versão:** **SIG-Manut `v4.0.0`** (*Sistema Interno de Gestão - Manutenção*, logo Mamute em perfil).
 - **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`) — **migrations `001`–`011` aplicadas e validadas ao vivo** (projeto restaurado de pausa automática `INACTIVE` em `2026-12-28`).
-- **Vercel:** `https://sig-manu-senai-ourinhos.vercel.app` (`prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`).
+- **Vercel:** `https://sigmanut-senai.vercel.app` (`prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`).
 - **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (`main`, tag `v4.0.0`).
 - **Edge Functions (`ACTIVE`, `verify_jwt: false`):** `send-web-push` (re-publicada com suporte `EQUIPAMENTO`/`TRANSPORTE` e sem excluir `caller.id` por padrão) e `send-os-email`.
 
