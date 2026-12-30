@@ -288,7 +288,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                     </td>
                     <td className="py-3 px-4 text-[11px] font-mono text-[#4b5563] dark:text-slate-400 hidden xl:table-cell">
                       <div>{room.localizacaoSap || '—'}</div>
-                      {room.observacao && (
+                      {room.observacao && room.observacao !== room.localizacaoSap && (
                         <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400 mt-0.5 max-w-[280px] truncate" title={room.observacao}>
                           Obs: {room.observacao}
                         </div>
@@ -471,12 +471,12 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold mb-1">Observação (referência / acerto de nome)</label>
+                <label className="block text-xs font-bold mb-1">Observação (opcional)</label>
                 <textarea
                   rows={2}
                   value={observacao}
                   onChange={(e) => setObservacao(e.target.value)}
-                  placeholder="Referência original, anotações ou acerto de nome do ambiente"
+                  placeholder="Anotações adicionais sobre o ambiente..."
                   className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
               </div>
