@@ -194,6 +194,7 @@ export interface RoomEnvironment {
   isUnidadeMovel?: boolean;
   placaOuId?: string;
   localizacaoSap?: string;
+  observacao?: string;
   qrCodeUrl?: string;
   ativo: boolean;
   criadoEm?: string;

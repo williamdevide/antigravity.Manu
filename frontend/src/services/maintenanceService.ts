@@ -1301,6 +1301,7 @@ export const MaintenanceService = {
               isUnidadeMovel: Boolean(r.is_unidade_movel),
               placaOuId: r.placa_ou_id || undefined,
               localizacaoSap: r.localizacao_sap || undefined,
+              observacao: r.observacao || undefined,
               ativo: Boolean(r.ativo),
               criadoEm: r.created_at,
             }))
@@ -2468,6 +2469,7 @@ export const MaintenanceService = {
           is_unidade_movel: Boolean(room.isUnidadeMovel),
           placa_ou_id: room.placaOuId || null,
           localizacao_sap: room.localizacaoSap?.trim() || null,
+          observacao: room.observacao?.trim() || null,
           ativo: true,
         })
         .select('*')
@@ -2484,6 +2486,7 @@ export const MaintenanceService = {
         isUnidadeMovel: Boolean(data.is_unidade_movel),
         placaOuId: data.placa_ou_id || undefined,
         localizacaoSap: data.localizacao_sap || undefined,
+        observacao: data.observacao || undefined,
         ativo: Boolean(data.ativo),
         criadoEm: data.created_at,
       };
@@ -2522,6 +2525,7 @@ export const MaintenanceService = {
               isUnidadeMovel: Boolean(r.is_unidade_movel),
               placaOuId: r.placa_ou_id || undefined,
               localizacaoSap: r.localizacao_sap || undefined,
+              observacao: r.observacao || undefined,
               ativo: Boolean(r.ativo),
               criadoEm: r.created_at,
             }))
@@ -2557,6 +2561,7 @@ export const MaintenanceService = {
       if (patch.isUnidadeMovel !== undefined) payload.is_unidade_movel = patch.isUnidadeMovel;
       if (patch.placaOuId !== undefined) payload.placa_ou_id = patch.placaOuId || null;
       if (patch.localizacaoSap !== undefined) payload.localizacao_sap = patch.localizacaoSap?.trim() || null;
+      if (patch.observacao !== undefined) payload.observacao = patch.observacao?.trim() || null;
       if (patch.ativo !== undefined) payload.ativo = patch.ativo;
 
       const { error } = await supabase.from('environments').update(payload).eq('id', id);

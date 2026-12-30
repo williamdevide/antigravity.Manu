@@ -2,7 +2,7 @@
 
 ## 1. Estado Atual e Versão
 - **Marca / Versão:** **SIG-Manut `v4.1.0`** (*Sistema Interno de Gestão - Manutenção*, logo Mamute em perfil).
-- **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`) — **migrations `001`–`012` aplicadas e validadas ao vivo** (`45` ambientes oficiais SAP ativos, `0` O.S. de teste, sequência reiniciada em `1`).
+- **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`) — **migrations `001`–`013` aplicadas e validadas ao vivo** (`45` ambientes oficiais SAP ativos com `localizacao_sap` e `observacao`, `0` O.S. de teste, sequência reiniciada em `1`).
 - **Vercel:** `https://sigmanut-senai.vercel.app` (`prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`).
 - **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (`main`, tag `v4.1.0`).
 - **Edge Functions (`ACTIVE`, `verify_jwt: false`):** `send-web-push` (re-publicada com suporte `EQUIPAMENTO`/`TRANSPORTE` e sem excluir `caller.id` por padrão) e `send-os-email`.

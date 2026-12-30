@@ -52,6 +52,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
   const [tipo, setTipo] = useState('Laboratório');
   const [placaOuId, setPlacaOuId] = useState('');
   const [localizacaoSap, setLocalizacaoSap] = useState('');
+  const [observacao, setObservacao] = useState('');
   const [ativo, setAtivo] = useState(true);
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
         r.codigo.toLowerCase().includes(q) ||
         r.nome.toLowerCase().includes(q) ||
         (r.localizacaoSap || '').toLowerCase().includes(q) ||
+        (r.observacao || '').toLowerCase().includes(q) ||
         r.bloco.toLowerCase().includes(q) ||
         r.setor.toLowerCase().includes(q);
       const okTipo = tipoFiltro === 'TODOS' || r.tipo === tipoFiltro;
@@ -97,6 +99,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
     setTipo('Laboratório');
     setPlacaOuId('');
     setLocalizacaoSap('');
+    setObservacao('');
     setAtivo(true);
     setErro(null);
     setModalOpen(true);
@@ -111,6 +114,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
     setTipo(room.tipo);
     setPlacaOuId(room.placaOuId || '');
     setLocalizacaoSap(room.localizacaoSap || '');
+    setObservacao(room.observacao || '');
     setAtivo(room.ativo);
     setErro(null);
     setModalOpen(true);
@@ -137,6 +141,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
           isUnidadeMovel: isUM,
           placaOuId: isUM ? placaOuId.trim() || undefined : undefined,
           localizacaoSap: localizacaoSap.trim() || undefined,
+          observacao: observacao.trim() || undefined,
           ativo,
         });
       } else {
@@ -149,6 +154,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
           isUnidadeMovel: isUM,
           placaOuId: isUM ? placaOuId.trim() || undefined : undefined,
           localizacaoSap: localizacaoSap.trim() || undefined,
+          observacao: observacao.trim() || undefined,
           ativo,
         });
       }
@@ -274,9 +280,19 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                           {room.localizacaoSap}
                         </div>
                       )}
+                      {room.observacao && room.observacao !== room.localizacaoSap && (
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300 xl:hidden truncate max-w-[260px]" title={room.observacao}>
+                          Obs: {room.observacao}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-[11px] font-mono text-[#4b5563] dark:text-slate-400 hidden xl:table-cell">
-                      {room.localizacaoSap || '—'}
+                      <div>{room.localizacaoSap || '—'}</div>
+                      {room.observacao && (
+                        <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400 mt-0.5 max-w-[280px] truncate" title={room.observacao}>
+                          Obs: {room.observacao}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">
                       <div>{room.bloco}</div>
@@ -452,6 +468,16 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                   onChange={(e) => setLocalizacaoSap(e.target.value)}
                   placeholder="Ex.: Localiz. 20920001 2092_A00_ADM_SL17_SECRETARIA"
                   className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Observação (referência / acerto de nome)</label>
+                <textarea
+                  rows={2}
+                  value={observacao}
+                  onChange={(e) => setObservacao(e.target.value)}
+                  placeholder="Referência original, anotações ou acerto de nome do ambiente"
+                  className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-[#d8d9e0] dark:border-slate-800">
