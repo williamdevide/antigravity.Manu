@@ -347,7 +347,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Cabeçalho com Logo Mamute + SIG-Manut */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-[#d8d9e0] dark:border-slate-800 shrink-0">
-          <MamutLogo size="sm" showText showSubtitle version="v4.0" />
+          <MamutLogo size="sm" showText showSubtitle version="v4.1" />
           <button
             type="button"
             onClick={onCloseMobile}

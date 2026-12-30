@@ -11,7 +11,7 @@ interface SplashScreenProps {
   onFinish: () => void;
 }
 
-const APP_VERSION = 'v4.0.0';
+const APP_VERSION = 'v4.1.0';
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   user,

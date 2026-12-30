@@ -1300,6 +1300,7 @@ export const MaintenanceService = {
               tipo: r.tipo,
               isUnidadeMovel: Boolean(r.is_unidade_movel),
               placaOuId: r.placa_ou_id || undefined,
+              localizacaoSap: r.localizacao_sap || undefined,
               ativo: Boolean(r.ativo),
               criadoEm: r.created_at,
             }))
@@ -2466,6 +2467,7 @@ export const MaintenanceService = {
           tipo: room.tipo,
           is_unidade_movel: Boolean(room.isUnidadeMovel),
           placa_ou_id: room.placaOuId || null,
+          localizacao_sap: room.localizacaoSap?.trim() || null,
           ativo: true,
         })
         .select('*')
@@ -2481,6 +2483,7 @@ export const MaintenanceService = {
         tipo: data.tipo,
         isUnidadeMovel: Boolean(data.is_unidade_movel),
         placaOuId: data.placa_ou_id || undefined,
+        localizacaoSap: data.localizacao_sap || undefined,
         ativo: Boolean(data.ativo),
         criadoEm: data.created_at,
       };
@@ -2518,6 +2521,7 @@ export const MaintenanceService = {
               tipo: r.tipo,
               isUnidadeMovel: Boolean(r.is_unidade_movel),
               placaOuId: r.placa_ou_id || undefined,
+              localizacaoSap: r.localizacao_sap || undefined,
               ativo: Boolean(r.ativo),
               criadoEm: r.created_at,
             }))
@@ -2552,6 +2556,7 @@ export const MaintenanceService = {
       if (patch.tipo !== undefined) payload.tipo = patch.tipo;
       if (patch.isUnidadeMovel !== undefined) payload.is_unidade_movel = patch.isUnidadeMovel;
       if (patch.placaOuId !== undefined) payload.placa_ou_id = patch.placaOuId || null;
+      if (patch.localizacaoSap !== undefined) payload.localizacao_sap = patch.localizacaoSap?.trim() || null;
       if (patch.ativo !== undefined) payload.ativo = patch.ativo;
 
       const { error } = await supabase.from('environments').update(payload).eq('id', id);

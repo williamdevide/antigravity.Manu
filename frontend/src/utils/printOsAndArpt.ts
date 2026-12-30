@@ -1239,6 +1239,14 @@ export function printServiceOrderDocument(
             <div class="field-value">${escapeHtml(ticket.ambiente.setor || '—')}</div>
           </div>
         </div>
+        ${
+          ticket.ambiente.localizacaoSap
+            ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;">
+                <div class="field-label">Localização SAP</div>
+                <div class="field-value" style="font-family:Consolas,monospace;font-size:10px;">${escapeHtml(ticket.ambiente.localizacaoSap)}</div>
+              </div>`
+            : ''
+        }
         <div class="grid-3" style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">
           <div>
             <div class="field-label">Solicitante</div>

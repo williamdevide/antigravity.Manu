@@ -193,6 +193,7 @@ export interface RoomEnvironment {
   tipo: string;
   isUnidadeMovel?: boolean;
   placaOuId?: string;
+  localizacaoSap?: string;
   qrCodeUrl?: string;
   ativo: boolean;
   criadoEm?: string;
@@ -303,6 +304,7 @@ export interface Ticket {
     bloco: string;
     setor: string;
     isUnidadeMovel?: boolean;
+    localizacaoSap?: string;
   };
 
   // Descrição e evidências de abertura

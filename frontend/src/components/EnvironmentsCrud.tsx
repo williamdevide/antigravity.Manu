@@ -21,7 +21,7 @@ interface EnvironmentsCrudProps {
   onOpenQRPageForRoom: (roomCodigo: string) => void;
 }
 
-type EnvSortKey = 'codigo' | 'nome' | 'bloco' | 'tipo' | 'ativo';
+type EnvSortKey = 'codigo' | 'nome' | 'localizacaoSap' | 'bloco' | 'tipo' | 'ativo';
 
 const TIPOS = [
   'Laboratório',
@@ -51,6 +51,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
   const [setor, setSetor] = useState('');
   const [tipo, setTipo] = useState('Laboratório');
   const [placaOuId, setPlacaOuId] = useState('');
+  const [localizacaoSap, setLocalizacaoSap] = useState('');
   const [ativo, setAtivo] = useState(true);
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
         !q ||
         r.codigo.toLowerCase().includes(q) ||
         r.nome.toLowerCase().includes(q) ||
+        (r.localizacaoSap || '').toLowerCase().includes(q) ||
         r.bloco.toLowerCase().includes(q) ||
         r.setor.toLowerCase().includes(q);
       const okTipo = tipoFiltro === 'TODOS' || r.tipo === tipoFiltro;
@@ -78,6 +80,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
       sortItems(filtrados, {
         codigo: (r) => r.codigo,
         nome: (r) => r.nome,
+        localizacaoSap: (r) => r.localizacaoSap || '',
         bloco: (r) => `${r.bloco} ${r.setor}`,
         tipo: (r) => r.tipo,
         ativo: (r) => (r.ativo ? 'Ativo' : 'Inativo'),
@@ -93,6 +96,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
     setSetor('');
     setTipo('Laboratório');
     setPlacaOuId('');
+    setLocalizacaoSap('');
     setAtivo(true);
     setErro(null);
     setModalOpen(true);
@@ -106,6 +110,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
     setSetor(room.setor);
     setTipo(room.tipo);
     setPlacaOuId(room.placaOuId || '');
+    setLocalizacaoSap(room.localizacaoSap || '');
     setAtivo(room.ativo);
     setErro(null);
     setModalOpen(true);
@@ -131,6 +136,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
           tipo,
           isUnidadeMovel: isUM,
           placaOuId: isUM ? placaOuId.trim() || undefined : undefined,
+          localizacaoSap: localizacaoSap.trim() || undefined,
           ativo,
         });
       } else {
@@ -142,6 +148,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
           tipo,
           isUnidadeMovel: isUM,
           placaOuId: isUM ? placaOuId.trim() || undefined : undefined,
+          localizacaoSap: localizacaoSap.trim() || undefined,
           ativo,
         });
       }
@@ -232,6 +239,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
               <tr>
                 <SortableHeader label="Código" sortKey="codigo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                 <SortableHeader label="Ambiente" sortKey="nome" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
+                <SortableHeader label="Localização SAP" sortKey="localizacaoSap" sortState={sortState} onToggle={toggleSort} className="py-3 px-4 hidden xl:table-cell" />
                 <SortableHeader label="Bloco / Setor" sortKey="bloco" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                 <SortableHeader label="Tipo" sortKey="tipo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
                 <SortableHeader label="Status" sortKey="ativo" sortState={sortState} onToggle={toggleSort} className="py-3 px-4" />
@@ -241,7 +249,7 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {sortedRooms.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-xs text-[#4b5563] dark:text-slate-400">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#4b5563] dark:text-slate-400">
                     Nenhum ambiente encontrado.
                   </td>
                 </tr>
@@ -261,6 +269,14 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                           ID: {room.placaOuId}
                         </div>
                       )}
+                      {room.localizacaoSap && (
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 xl:hidden truncate max-w-[260px]" title={room.localizacaoSap}>
+                          {room.localizacaoSap}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-[11px] font-mono text-[#4b5563] dark:text-slate-400 hidden xl:table-cell">
+                      {room.localizacaoSap || '—'}
                     </td>
                     <td className="py-3 px-4 text-xs text-[#374151] dark:text-slate-300">
                       <div>{room.bloco}</div>
@@ -427,6 +443,16 @@ export const EnvironmentsCrud: React.FC<EnvironmentsCrudProps> = ({
                     <span>Ambiente ativo (exibe QR Code)</span>
                   </label>
                 )}
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Localização SAP (opcional)</label>
+                <input
+                  type="text"
+                  value={localizacaoSap}
+                  onChange={(e) => setLocalizacaoSap(e.target.value)}
+                  placeholder="Ex.: Localiz. 20920001 2092_A00_ADM_SL17_SECRETARIA"
+                  className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+                />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-[#d8d9e0] dark:border-slate-800">
                 <button

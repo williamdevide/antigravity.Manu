@@ -1,20 +1,16 @@
-# HANDOFF — SIG-Manut v4.0.0 (SENAI Ourinhos 7.94)
+# HANDOFF — SIG-Manut v4.1.0 (SENAI Ourinhos 7.94)
 
 ## 1. Estado Atual e Versão
-- **Marca / Versão:** **SIG-Manut `v4.0.0`** (*Sistema Interno de Gestão - Manutenção*, logo Mamute em perfil).
-- **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`) — **migrations `001`–`011` aplicadas e validadas ao vivo** (projeto restaurado de pausa automática `INACTIVE` em `2026-12-28`).
+- **Marca / Versão:** **SIG-Manut `v4.1.0`** (*Sistema Interno de Gestão - Manutenção*, logo Mamute em perfil).
+- **Supabase:** `sig-manu-senai-ourinhos` (`hrwsgtvsscovlaqeouee`, `sa-east-1`, `ACTIVE_HEALTHY`) — **migrations `001`–`012` aplicadas e validadas ao vivo** (`45` ambientes oficiais SAP ativos, `0` O.S. de teste, sequência reiniciada em `1`).
 - **Vercel:** `https://sigmanut-senai.vercel.app` (`prj_vzl4GdltwSw9qUbExNAMYaPQlYRm`).
-- **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (`main`, tag `v4.0.0`).
+- **GitHub:** `https://github.com/williamdevide/antigravity.Manu` (`main`, tag `v4.1.0`).
 - **Edge Functions (`ACTIVE`, `verify_jwt: false`):** `send-web-push` (re-publicada com suporte `EQUIPAMENTO`/`TRANSPORTE` e sem excluir `caller.id` por padrão) e `send-os-email`.
 
-## 2. Novidades da Release `v4.0.0`
-- **Governança de Equipamentos & Orçamentos (`011`):** `EQUIPAMENTO` nasce em `aguardando_autorizacao` até usuário `gestao` com `pode_aprovar_equipamento` (ou `admin`) liberar Interna, cotar Terceiros (`service_order_quotes` → vencedora + SAP + valor + período) ou recusar.
-- **Supervisor Reserva:** flag `supervisor_reserva` (`is_effective_supervisor()` no DB + `AuthContext.isEffectiveSupervisor`), sempre pronto com auditoria `'gestao (supervisor reserva)'`.
-- **NRs / Certificados, Avatar & Etiquetas:** CRUD `certifications` (8 NRs SENAI, `exige_arpt`), `user_certifications` (validade opcional), upload `os-photos/avatars/`, `UrgencyTagsCrud` evoluído para *Etiquetas de Classificação* (`tag_certifications`) e trava rígida `EXECUTOR` × `AUXILIAR` (`validateExecutorCertifications`).
-- **Unidade Móvel, Transporte & Config. Resíduos:** `UNIDADE_MOVEL` (`CORRETIVA | INSTALACAO | DESINSTALACAO` com datas/local), nova categoria `TRANSPORTE` (`MATERIAL | EQUIPAMENTO` + patrimônio + origem/destino/data-hora) e `waste_collection_settings` (banner informativo não bloqueante).
-- **Impressão A4 & ARPT Editável:** `printOsAndArpt.ts` (XSS-safe) + `ArptModal.tsx` (pré-preenchida pelas NRs, salva em `arpt_dados`).
-- **Central de BI & Calendário CRM:** `BiHubView.tsx` único menu com 4 abas (Manutenção & HHT | Limpeza | Resíduos | Terceiros & Transporte) e `CalendarCrmView.tsx` (Mês/Semana/Dia/Horas com fotos/avatares).
-- **Correção de Push/Alerta Mobile:** `usePushNotifications.ts` corrigido para 1ª notificação + `isFlashingAlert` global (borda vermelha pulsante + vibração `[300,120,300,120,450]`) + `deviceRegisteredInDb` + botão *Enviar Push Real (Servidor)* em `SettingsModal.tsx`.
+## 2. Novidades da Release `v4.1.0`
+- **45 Ambientes Oficiais SAP (`012_sap_official_environments.sql`):** coluna `localizacao_sap` criada com índice, O.S. e ambientes de teste zerados/removidos e carga dos 45 ambientes reais com códigos mnemônicos e nomes legíveis.
+- **`localizacaoSap` ponta a ponta:** CRUD editável/pesquisável/ordenável (`EnvironmentsCrud`), exibição discreta nas placas QR (`QRCodeCenter` + `qrPdfExport`), formulário público (`PublicQRForm`), detalhes da O.S. (`TicketDetailModal`) e impressão A4 (`printOsAndArpt`).
+- **Base `v4.0.0` preservada:** Governança Equipamentos/SAP, Supervisor Reserva, NRs/ARPT, Transporte, Unidade Móvel, Config. Coleta de Resíduos, Central de BI (4 abas), Calendário CRM e Push Mobile corrigido.
 
 ## 3. Validação (`v4.0.0`)
 - **Typecheck (`tsc -p tsconfig.app.json --noEmit`):** `0` erros (`TSC_EXIT=0`).

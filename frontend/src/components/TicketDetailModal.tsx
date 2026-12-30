@@ -41,6 +41,7 @@ import {
   WasteCollectionSettings,
   AssigneeRole,
   ArptData,
+  RoomEnvironment,
 } from '../types';
 import {
   MaintenanceService,
@@ -62,6 +63,7 @@ interface TicketDetailModalProps {
   urgencyTags?: UrgencyTag[];
   certifications?: Certification[];
   wasteCollectionSettings?: WasteCollectionSettings;
+  rooms?: RoomEnvironment[];
 }
 
 type StepId = 1 | 2 | 3;
@@ -113,6 +115,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   urgencyTags = DEFAULT_URGENCY_TAGS,
   certifications = DEFAULT_CERTIFICATIONS,
   wasteCollectionSettings = DEFAULT_WASTE_COLLECTION_SETTINGS,
+  rooms = [],
 }) => {
   const {
     currentUser,
@@ -775,6 +778,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     { id: 3, label: 'Aprovação', desc: 'Antes × Depois' },
   ];
 
+  const resolvedSap =
+    ticket.ambiente.localizacaoSap ||
+    rooms.find(
+      (r) => r.id === ticket.ambiente.localId || r.codigo === ticket.ambiente.codigo,
+    )?.localizacaoSap;
+  const printableTicket = resolvedSap
+    ? { ...ticket, ambiente: { ...ticket.ambiente, localizacaoSap: resolvedSap } }
+    : ticket;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-4xl bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-[#d8d9e0] dark:border-slate-800 overflow-hidden my-4">
@@ -810,12 +822,17 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 {ticket.ambiente.localNome} • {ticket.ambiente.bloco} • {ticket.solicitante.nome}
               </span>
             </p>
+            {resolvedSap && (
+              <p className="text-[10px] font-mono text-red-100/90 mt-0.5 truncate" title={resolvedSap}>
+                {resolvedSap}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() =>
-                printServiceOrderDocument(ticket, {
+                printServiceOrderDocument(printableTicket, {
                   urgencyTags,
                   wasteConfig: wasteCollectionSettings,
                 })

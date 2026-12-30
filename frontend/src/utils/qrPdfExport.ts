@@ -90,6 +90,16 @@ export async function exportRoomsQRPdf(
       align: 'center',
     });
 
+    // Localização SAP discreta (quando cadastrada)
+    if (room.localizacaoSap) {
+      doc.setTextColor(100, 116, 139);
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(5.5);
+      doc.text(doc.splitTextToSize(room.localizacaoSap, cardW - 10).slice(0, 1), x + cardW / 2, y + cardH - 8.2, {
+        align: 'center',
+      });
+    }
+
     // Instrução de leitura
     doc.setTextColor(176, 16, 32);
     doc.setFont('helvetica', 'bold');

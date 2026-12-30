@@ -385,7 +385,7 @@ export function App() {
             <div className="bg-gradient-to-br from-[#0B0F19] via-[#111827] to-[#3a0a11] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-5">
                 <SenaiBadge inverted />
-                <MamutLogo size="lg" showText showSubtitle version="v4.0" inverted />
+                <MamutLogo size="lg" showText showSubtitle version="v4.1" inverted />
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed font-medium">
                   <strong className="text-white">Força e agilidade</strong> na gestão de manutenção
                   predial, equipamentos e unidades móveis. Do QR Code na sala até a aprovação final
@@ -782,7 +782,7 @@ export function App() {
           <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3 px-6 text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1">
               <span>
-                <strong>SIG-Manut v4.0</strong> • Sistema Interno de Gestão - Manutenção • SENAI
+                <strong>SIG-Manut v4.1</strong> • Sistema Interno de Gestão - Manutenção • SENAI
                 Ourinhos (7.94)
               </span>
               <span>PSI v.05 & LGPD • Norma FR.7.94-36</span>
@@ -798,6 +798,7 @@ export function App() {
           urgencyTags={urgencyTags.filter((t) => t.ativo !== false)}
           certifications={certifications}
           wasteCollectionSettings={wasteCollectionSettings}
+          rooms={allRooms}
         />
 
         <SettingsModal

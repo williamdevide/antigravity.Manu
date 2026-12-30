@@ -595,10 +595,17 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                 ))}
               </select>
               {selectedRoom && (
-                <p className="text-xs text-[#374151] dark:text-slate-300">
-                  Setor: <strong>{selectedRoom.setor}</strong> • Tipo: <strong>{selectedRoom.tipo}</strong>
-                  {selectedRoom.placaOuId ? ` • ID: ${selectedRoom.placaOuId}` : ''}
-                </p>
+                <div className="space-y-0.5">
+                  <p className="text-xs text-[#374151] dark:text-slate-300">
+                    Setor: <strong>{selectedRoom.setor}</strong> • Tipo: <strong>{selectedRoom.tipo}</strong>
+                    {selectedRoom.placaOuId ? ` • ID: ${selectedRoom.placaOuId}` : ''}
+                  </p>
+                  {selectedRoom.localizacaoSap && (
+                    <p className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 break-all">
+                      {selectedRoom.localizacaoSap}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

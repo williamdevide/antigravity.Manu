@@ -25,7 +25,7 @@ export const QRCodeCenter: React.FC<QRCodeCenterProps> = ({ rooms, onOpenQRPageF
   const [exporting, setExporting] = useState(false);
 
   const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://sig-manu-senai-ourinhos.vercel.app';
+    typeof window !== 'undefined' ? window.location.origin : 'https://sigmanut-senai.vercel.app';
 
   const blocos = useMemo(() => Array.from(new Set(rooms.map((r) => r.bloco))).sort(), [rooms]);
 
@@ -36,6 +36,7 @@ export const QRCodeCenter: React.FC<QRCodeCenterProps> = ({ rooms, onOpenQRPageF
         !q ||
         r.codigo.toLowerCase().includes(q) ||
         r.nome.toLowerCase().includes(q) ||
+        (r.localizacaoSap || '').toLowerCase().includes(q) ||
         r.setor.toLowerCase().includes(q);
       const okBloco = blocoFiltro === 'TODOS' || r.bloco === blocoFiltro;
       return okQ && okBloco;
@@ -189,6 +190,14 @@ export const QRCodeCenter: React.FC<QRCodeCenterProps> = ({ rooms, onOpenQRPageF
                     {room.bloco} • {room.setor}
                   </span>
                 </div>
+                {room.localizacaoSap && (
+                  <p
+                    className="mt-1.5 text-[9.5px] font-mono text-slate-500 dark:text-slate-400 truncate"
+                    title={room.localizacaoSap}
+                  >
+                    {room.localizacaoSap}
+                  </p>
+                )}
               </div>
 
               <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between print:hidden">

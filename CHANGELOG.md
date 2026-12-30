@@ -2,6 +2,20 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [4.1.0] - 2026-12-30
+
+### Added
+- **Carga Oficial dos 45 Ambientes SAP (`012_sap_official_environments.sql`):**
+  - Nova coluna `public.environments.localizacao_sap text` (com índice) preservando o código/texto original exato fornecido pela direção (`Localiz. 20920001 2092_A00_ADM_SL17_SECRETARIA`, etc.).
+  - Reset operacional de teste (`service_orders`, `cleaning_logs`, `in_app_notifications`, `email_dispatch_logs`, `audit_logs` + `service_order_seq` reiniciada em `1`), remoção dos 7 ambientes iniciais de demonstração e carga dos **45 ambientes oficiais** com códigos mnemônicos curtos e nomes legíveis (incluindo `ADM-CLASS`, `EXT-USL`, `EXT-PIRAJU` e `EXT-SESI-SC`).
+- **Exibição e Gestão de `localizacaoSap` no Frontend:**
+  - `EnvironmentsCrud.tsx`: campo editável `Localização SAP (opcional)`, coluna ordenável (desktop) / sub-linha (mobile) e busca por código/texto SAP.
+  - `QRCodeCenter.tsx` & `qrPdfExport.ts`: busca por `localizacaoSap`, rodapé discreto nas placas em tela e no PDF A4, e fallback de origem atualizado para `https://sigmanut-senai.vercel.app`.
+  - `PublicQRForm.tsx`, `TicketDetailModal.tsx` e `printOsAndArpt.ts`: exibição discreta da `Localização SAP` (escapada via `escapeHtml` na impressão A4).
+
+### Changed
+- Versão atualizada para **`4.1.0`** em `package.json`, `frontend/package.json`, `SplashScreen.tsx`, `Sidebar.tsx` e `App.tsx`.
+
 ## [4.0.0] - 2026-12-30
 
 ### Added
