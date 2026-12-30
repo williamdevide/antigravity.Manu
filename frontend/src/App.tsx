@@ -736,7 +736,14 @@ export function App() {
               }
             >
               {currentSection === 'conferencia' && (
-                <ExecutedServicesReport tickets={tickets} onSelectTicket={setSelectedTicket} />
+                <ExecutedServicesReport
+                  tickets={tickets}
+                  rooms={allRooms}
+                  teamProfiles={teamProfiles}
+                  urgencyTags={urgencyTags}
+                  wasteTypes={wasteTypes}
+                  onSelectTicket={setSelectedTicket}
+                />
               )}
               {currentSection === 'bi_central' && (
                 <BiHubView
