@@ -19,6 +19,7 @@ import { CleaningMobileView } from './components/CleaningMobileView';
 import { PublicQRForm } from './components/PublicQRForm';
 import { TicketDetailModal } from './components/TicketDetailModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { DemoDataModal } from './components/DemoDataModal';
 import { SplashScreen } from './components/SplashScreen';
 import { MamutLogo, SenaiBadge } from './components/MamutLogo';
@@ -125,6 +126,7 @@ export function App() {
   // Modais
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [demoAction, setDemoAction] = useState<'reset' | 'seed' | null>(null);
   const [demoToast, setDemoToast] = useState<string | null>(null);
 
@@ -560,6 +562,7 @@ export function App() {
             }
           }}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenChangePassword={() => setIsChangePasswordOpen(true)}
           onOpenDemoAction={(mode) => {
             setIsSettingsOpen(false);
             setDemoAction(mode);
@@ -602,6 +605,7 @@ export function App() {
                   }
                 : undefined
             }
+            onOpenChangePassword={() => setIsChangePasswordOpen(true)}
             pushPrompt={{
               show: push.supported && push.permission === 'default',
               busy: push.busy,
@@ -820,6 +824,12 @@ export function App() {
             onEnable: push.enablePush,
             onTest: push.sendLocalTestNotification,
           }}
+        />
+
+        <ChangePasswordModal
+          isOpen={isChangePasswordOpen}
+          onClose={() => setIsChangePasswordOpen(false)}
+          onSuccess={(msg) => setDemoToast(msg)}
         />
 
         <DemoDataModal

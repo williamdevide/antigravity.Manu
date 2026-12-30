@@ -3825,6 +3825,21 @@ export const MaintenanceService = {
     emitRefresh('users');
   },
 
+  async changeOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+    const cleanNew = newPassword.trim();
+    if (cleanNew.length < 3) {
+      throw new Error('A nova senha deve ter pelo menos 3 caracteres.');
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc('change_own_password', {
+        p_current_password: currentPassword,
+        p_new_password: cleanNew,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
+  },
+
   // ===========================================================================
   // CRUD DE CARGOS (EXCLUSIVO DO ADMIN)
   // ===========================================================================

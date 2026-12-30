@@ -15,6 +15,7 @@ import {
   Users,
   ShieldCheck,
   Settings,
+  KeyRound,
   LogOut,
   X,
   ChevronDown,
@@ -37,6 +38,7 @@ interface SidebarProps {
   isOpen: boolean;
   onCloseMobile: () => void;
   onOpenSettings: () => void;
+  onOpenChangePassword?: () => void;
   onOpenDemoAction?: (mode: 'reset' | 'seed') => void;
   roleDefinitions: RoleDefinition[];
   canInstallPwa?: boolean;
@@ -81,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onCloseMobile,
   onOpenSettings,
+  onOpenChangePassword,
   onOpenDemoAction,
   roleDefinitions,
   canInstallPwa = false,
@@ -543,14 +546,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-[#b01020] dark:text-red-400 text-[11px] font-bold hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sair do Sistema</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenChangePassword?.();
+                onCloseMobile();
+              }}
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border border-[#004B8D]/30 dark:border-sky-800/70 text-[#004B8D] dark:text-sky-300 text-[11px] font-bold hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Alterar Senha</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border border-red-200 dark:border-red-900/60 text-[#b01020] dark:text-red-400 text-[11px] font-bold hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>Sair</span>
+            </button>
+          </div>
         </div>
       </aside>
     </>

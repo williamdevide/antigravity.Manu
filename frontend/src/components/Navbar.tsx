@@ -7,6 +7,7 @@ import {
   Bell,
   BellRing,
   CheckCheck,
+  KeyRound,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -21,6 +22,7 @@ interface NavbarProps {
   pushDeviceRegistered?: boolean;
   isFlashingAlert?: boolean;
   onEnablePush?: () => void;
+  onOpenChangePassword?: () => void;
   pushPrompt?: {
     show: boolean;
     busy: boolean;
@@ -57,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   pushDeviceRegistered,
   isFlashingAlert = false,
   onEnablePush,
+  onOpenChangePassword,
   pushPrompt,
 }) => {
   const { theme, toggleTheme } = useTheme();
@@ -203,6 +206,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
           </div>
+
+          {onOpenChangePassword && (
+            <button
+              type="button"
+              onClick={onOpenChangePassword}
+              title="Alterar minha senha"
+              aria-label="Alterar minha senha"
+              className="w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#374151] dark:text-slate-300 cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
+            </button>
+          )}
 
           <button
             type="button"
