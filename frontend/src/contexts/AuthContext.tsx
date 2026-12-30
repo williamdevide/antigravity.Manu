@@ -16,6 +16,9 @@ interface AuthContextType {
   isAdmin: boolean;
   isGestao: boolean;
   isSupervisor: boolean;
+  isBackupSupervisor: boolean;
+  isEffectiveSupervisor: boolean;
+  canApproveEquipment: boolean;
   isAuxiliar: boolean;
   isLimpeza: boolean;
   canManageUsers: boolean;
@@ -26,6 +29,11 @@ interface AuthContextType {
   canViewAnalytics: boolean;
 }
 
+const makeDemoAvatar = (initials: string, bg: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="${bg}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="34" font-weight="700">${initials}</text></svg>`
+  )}`;
+
 const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
   admin: {
     uid: 'adm_01',
@@ -34,6 +42,9 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     nif: '10000',
     role: 'admin',
     setor: 'Administração do Sistema',
+    avatarUrl: makeDemoAvatar('AD', '#111827'),
+    podeAprovarEquipamento: true,
+    supervisorReserva: false,
   },
   gestao: {
     uid: 'gest_01',
@@ -42,6 +53,9 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     nif: '30001',
     role: 'gestao',
     setor: 'Direção / Coordenação',
+    avatarUrl: makeDemoAvatar('GE', '#059669'),
+    podeAprovarEquipamento: true,
+    supervisorReserva: true,
   },
   supervisor: {
     uid: 'sup_01',
@@ -50,6 +64,9 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     nif: '10002',
     role: 'supervisor',
     setor: 'Supervisão de Manutenção',
+    avatarUrl: makeDemoAvatar('SP', '#b01020'),
+    podeAprovarEquipamento: false,
+    supervisorReserva: false,
   },
   auxiliar: {
     uid: 'aux_01',
@@ -59,6 +76,9 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     nif: '20001',
     role: 'auxiliar',
     setor: 'Equipe de Manutenção',
+    avatarUrl: makeDemoAvatar('OA', '#004B8D'),
+    podeAprovarEquipamento: false,
+    supervisorReserva: false,
   },
   limpeza: {
     uid: 'limp_01',
@@ -67,6 +87,9 @@ const DEMO_USERS: Record<Exclude<UserRole, 'solicitante'>, UserProfile> = {
     nif: '40001',
     role: 'limpeza',
     setor: 'Conservação e Limpeza',
+    avatarUrl: makeDemoAvatar('LP', '#0891b2'),
+    podeAprovarEquipamento: false,
+    supervisorReserva: false,
   },
 };
 
@@ -112,6 +135,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: data.role as UserRole,
       setor: data.setor || undefined,
       especialidade: data.especialidade || undefined,
+      avatarUrl: data.avatar_url || undefined,
+      podeAprovarEquipamento: Boolean(data.pode_aprovar_equipamento),
+      supervisorReserva: Boolean(data.supervisor_reserva),
       ativo: Boolean(data.ativo),
     });
     setIsLoadingAuth(false);
@@ -204,6 +230,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAdmin = currentRole === 'admin';
   const isGestao = currentRole === 'gestao';
   const isSupervisor = currentRole === 'supervisor';
+  const isBackupSupervisor = isGestao && Boolean(currentUser?.supervisorReserva);
+  const isEffectiveSupervisor = isSupervisor || isAdmin || isBackupSupervisor;
+  const canApproveEquipment =
+    isAdmin || (isGestao && Boolean(currentUser?.podeAprovarEquipamento));
   const isAuxiliar = currentRole === 'auxiliar';
   const isLimpeza = currentRole === 'limpeza';
 
@@ -221,17 +251,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         isGestao,
         isSupervisor,
+        isBackupSupervisor,
+        isEffectiveSupervisor,
+        canApproveEquipment,
         isAuxiliar,
         isLimpeza,
         canManageUsers: isAdmin || isGestao || isSupervisor,
-        canManageEnvsAndTags: isAdmin || isGestao || isSupervisor,
+        canManageEnvsAndTags: isAdmin || isGestao || isEffectiveSupervisor,
         // Restringe controles de reset/seed de apresentação apenas ao admin autorizado
         canManageDemoData: Boolean(
           currentUser &&
             currentUser.role === 'admin' &&
             currentUser.email.trim().toLowerCase() === DEMO_OWNER_EMAIL
         ),
-        canTriage: isAdmin || isSupervisor,
+        canTriage: isEffectiveSupervisor,
         canExecute: isAdmin || isSupervisor || isAuxiliar,
         canViewAnalytics: isAdmin || isGestao || isSupervisor,
       }}

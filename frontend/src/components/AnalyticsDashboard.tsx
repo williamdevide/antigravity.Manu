@@ -56,6 +56,7 @@ const CAT_META: Record<OsCategory, { label: string; color: string }> = {
   PREDIAL: { label: 'Predial', color: '#004B8D' },
   EQUIPAMENTO: { label: 'Equipamento', color: '#b01020' },
   UNIDADE_MOVEL: { label: 'Unid. Móvel', color: '#059669' },
+  TRANSPORTE: { label: 'Transporte', color: '#4f46e5' },
   COLETA_RESIDUOS: { label: 'Coleta Resíduos', color: '#0d9488' },
 };
 
@@ -241,7 +242,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
     }));
 
     // Por categoria
-    const porCategoria = (['PREDIAL', 'EQUIPAMENTO', 'UNIDADE_MOVEL', 'COLETA_RESIDUOS'] as OsCategory[]).map((cat) => ({
+    const porCategoria = (['PREDIAL', 'EQUIPAMENTO', 'UNIDADE_MOVEL', 'TRANSPORTE', 'COLETA_RESIDUOS'] as OsCategory[]).map((cat) => ({
       key: cat,
       name: CAT_META[cat].label,
       color: CAT_META[cat].color,
@@ -480,6 +481,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ tickets 
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
+            <option value="TRANSPORTE">Transporte</option>
             <option value="COLETA_RESIDUOS">Coleta de Resíduos</option>
           </select>
           <select value={blocoFiltro} onChange={(e) => setBlocoFiltro(e.target.value)} className="px-2.5 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold">

@@ -24,15 +24,20 @@ import { SplashScreen } from './components/SplashScreen';
 import { MamutLogo, SenaiBadge } from './components/MamutLogo';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 
-// Code-splitting: módulos administrativos, BI e PDF carregam sob demanda
-const AnalyticsDashboard = lazy(() =>
-  import('./components/AnalyticsDashboard').then((m) => ({ default: m.AnalyticsDashboard })),
+// Code-splitting: módulos administrativos, BI, calendário e PDF carregam sob demanda
+const BiHubView = lazy(() =>
+  import('./components/BiHubView').then((m) => ({ default: m.BiHubView })),
 );
-const CleaningDashboard = lazy(() =>
-  import('./components/CleaningDashboard').then((m) => ({ default: m.CleaningDashboard })),
+const CalendarCrmView = lazy(() =>
+  import('./components/CalendarCrmView').then((m) => ({ default: m.CalendarCrmView })),
 );
-const WasteDashboard = lazy(() =>
-  import('./components/WasteDashboard').then((m) => ({ default: m.WasteDashboard })),
+const CertificationsCrud = lazy(() =>
+  import('./components/CertificationsCrud').then((m) => ({ default: m.CertificationsCrud })),
+);
+const WasteCollectionConfigCrud = lazy(() =>
+  import('./components/WasteCollectionConfigCrud').then((m) => ({
+    default: m.WasteCollectionConfigCrud,
+  })),
 );
 const WasteTypesCrud = lazy(() =>
   import('./components/WasteTypesCrud').then((m) => ({ default: m.WasteTypesCrud })),
@@ -55,11 +60,14 @@ const UsersCrud = lazy(() =>
 const RolesCrud = lazy(() =>
   import('./components/RolesCrud').then((m) => ({ default: m.RolesCrud })),
 );
+import type { BiHubTab } from './components/BiHubView';
 import {
   MaintenanceService,
   DEFAULT_URGENCY_TAGS,
   DEFAULT_ROLE_DEFINITIONS,
   DEFAULT_WASTE_TYPES,
+  DEFAULT_CERTIFICATIONS,
+  DEFAULT_WASTE_COLLECTION_SETTINGS,
 } from './services/maintenanceService';
 import {
   AppSection,
@@ -71,6 +79,8 @@ import {
   RoleDefinition,
   CleaningLog,
   WasteType,
+  Certification,
+  WasteCollectionSettings,
 } from './types';
 import { useAuth } from './contexts/AuthContext';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -89,6 +99,7 @@ export function App() {
 
   const [splashDone, setSplashDone] = useState(false);
   const [currentSection, setCurrentSection] = useState<AppSection>('kanban');
+  const [biInitialTab, setBiInitialTab] = useState<BiHubTab>('manutencao');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
@@ -99,6 +110,9 @@ export function App() {
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [urgencyTags, setUrgencyTags] = useState<UrgencyTag[]>(DEFAULT_URGENCY_TAGS);
   const [wasteTypes, setWasteTypes] = useState<WasteType[]>(DEFAULT_WASTE_TYPES);
+  const [certifications, setCertifications] = useState<Certification[]>(DEFAULT_CERTIFICATIONS);
+  const [wasteCollectionSettings, setWasteCollectionSettings] =
+    useState<WasteCollectionSettings>(DEFAULT_WASTE_COLLECTION_SETTINGS);
   const [teamProfiles, setTeamProfiles] = useState<UserProfile[]>([]);
   const [roleDefinitions, setRoleDefinitions] = useState<RoleDefinition[]>(DEFAULT_ROLE_DEFINITIONS);
   const [cleaningLogs, setCleaningLogs] = useState<CleaningLog[]>([]);
@@ -155,14 +169,17 @@ export function App() {
   useEffect(() => {
     const unsubRooms = MaintenanceService.subscribeRooms(setRooms);
     const unsubTags = MaintenanceService.subscribeUrgencyTags(setUrgencyTags);
-    // Inscreve antes do guard de auth porque o formulário público (QR Code anônimo) exibe tipos ativos
+    // Inscreve antes do guard de auth porque o formulário público (QR Code anônimo) exibe tipos e horários
     const unsubWasteTypes = MaintenanceService.subscribeWasteTypes(setWasteTypes);
+    const unsubWasteSettings =
+      MaintenanceService.subscribeWasteCollectionSettings(setWasteCollectionSettings);
 
     if (!isDemoMode && !currentUser) {
       return () => {
         unsubRooms();
         unsubTags();
         unsubWasteTypes();
+        unsubWasteSettings();
       };
     }
 
@@ -173,19 +190,55 @@ export function App() {
     const unsubUsers = MaintenanceService.subscribeTeamProfiles(setTeamProfiles);
     const unsubRoles = MaintenanceService.subscribeRoleDefinitions(setRoleDefinitions);
     const unsubCleanings = MaintenanceService.subscribeCleaningLogs(setCleaningLogs);
+    const unsubCerts = MaintenanceService.subscribeCertifications(setCertifications);
 
     return () => {
       unsubRooms();
       unsubTags();
       unsubWasteTypes();
+      unsubWasteSettings();
       unsubTickets();
       unsubAllRooms();
       unsubNotifs();
       unsubUsers();
       unsubRoles();
       unsubCleanings();
+      unsubCerts();
     };
   }, [isDemoMode, currentUser?.uid, currentUser?.role]);
+
+  // Redireciona rotas legadas de BI para a Central de BI na aba correspondente
+  const handleSelectSection = (section: AppSection) => {
+    if (section === 'indicadores') {
+      setBiInitialTab('manutencao');
+      setCurrentSection('bi_central');
+      return;
+    }
+    if (section === 'limpeza_dash') {
+      setBiInitialTab('limpeza');
+      setCurrentSection('bi_central');
+      return;
+    }
+    if (section === 'residuos_dash') {
+      setBiInitialTab('residuos');
+      setCurrentSection('bi_central');
+      return;
+    }
+    setCurrentSection(section);
+  };
+
+  useEffect(() => {
+    if (currentSection === 'indicadores') {
+      setBiInitialTab('manutencao');
+      setCurrentSection('bi_central');
+    } else if (currentSection === 'limpeza_dash') {
+      setBiInitialTab('limpeza');
+      setCurrentSection('bi_central');
+    } else if (currentSection === 'residuos_dash') {
+      setBiInitialTab('residuos');
+      setCurrentSection('bi_central');
+    }
+  }, [currentSection]);
 
   useEffect(() => {
     if (selectedTicket) {
@@ -226,15 +279,24 @@ export function App() {
     />
   ) : null;
 
+  // Borda vermelha pulsante global quando chega push/notificação crítica
+  const flashingBorderOverlay = push.isFlashingAlert ? (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-[85] pointer-events-none ring-4 ring-inset ring-[#b01020] animate-pulse print:hidden"
+    />
+  ) : null;
+
   // Toast flutuante pulsante para novas notificações em tempo real
   const liveToastOverlay = push.liveToast ? (
     <div
       role="alert"
-      className="fixed top-4 right-4 z-[90] w-[calc(100vw-2rem)] max-w-sm bg-[#0f172a] text-white border-2 border-[#b01020] rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-bounce print:hidden"
-      style={{ animationIterationCount: 2 }}
+      className={`fixed top-4 right-4 z-[90] w-[calc(100vw-2rem)] max-w-sm bg-[#0f172a] text-white border-2 border-[#b01020] rounded-2xl shadow-2xl p-4 flex items-start gap-3 print:hidden ${
+        push.isFlashingAlert ? 'ring-4 ring-[#b01020]/50 animate-pulse' : ''
+      }`}
     >
       <div className="w-9 h-9 rounded-xl bg-[#b01020] flex items-center justify-center shrink-0">
-        <Bell className="w-5 h-5" />
+        <Bell className={`w-5 h-5 ${push.isFlashingAlert ? 'animate-bounce' : ''}`} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="font-extrabold text-xs leading-snug">{push.liveToast.title}</div>
@@ -269,6 +331,7 @@ export function App() {
     return (
       <>
         {splashOverlay}
+        {flashingBorderOverlay}
         {liveToastOverlay}
         <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] p-4">
           <CleaningMobileView
@@ -300,6 +363,7 @@ export function App() {
         <PublicQRForm
           rooms={rooms}
           wasteTypes={wasteTypes.filter((w) => w.ativo !== false)}
+          wasteCollectionSettings={wasteCollectionSettings}
           initialRoomCode={qrRoomCode}
           prefillUser={currentUser}
           backLabel={currentUser ? 'Voltar' : 'Painel'}
@@ -321,7 +385,7 @@ export function App() {
             <div className="bg-gradient-to-br from-[#0B0F19] via-[#111827] to-[#3a0a11] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-5">
                 <SenaiBadge inverted />
-                <MamutLogo size="lg" showText showSubtitle version="v3.2" inverted />
+                <MamutLogo size="lg" showText showSubtitle version="v4.0" inverted />
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed font-medium">
                   <strong className="text-white">Força e agilidade</strong> na gestão de manutenção
                   predial, equipamentos e unidades móveis. Do QR Code na sala até a aprovação final
@@ -479,12 +543,13 @@ export function App() {
   return (
     <>
       {splashOverlay}
+      {flashingBorderOverlay}
       {liveToastOverlay}
 
       <div className="min-h-screen bg-[#edeef2] dark:bg-[#0B0F19] text-[#0f172a] dark:text-[#F1F5F9] flex transition-colors">
         <Sidebar
           currentSection={currentSection}
-          onSelectSection={setCurrentSection}
+          onSelectSection={handleSelectSection}
           onOpenNewOS={() => openMaintenanceOS()}
           isOpen={sidebarOpen}
           onCloseMobile={() => {
@@ -516,6 +581,7 @@ export function App() {
             limpezasAtivas: limpezasAtivasCount,
             residuosAbertos,
             wasteTypes: wasteTypes.filter((w) => w.ativo !== false).length,
+            certifications: certifications.filter((c) => c.ativo !== false).length,
           }}
         />
 
@@ -525,6 +591,15 @@ export function App() {
             onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
             onOpenNewQR={() => openMaintenanceOS()}
             notifications={notifications}
+            pushDeviceRegistered={push.supported ? push.deviceRegisteredInDb : undefined}
+            isFlashingAlert={push.isFlashingAlert}
+            onEnablePush={
+              push.supported && push.permission !== 'denied'
+                ? () => {
+                    push.enablePush();
+                  }
+                : undefined
+            }
             pushPrompt={{
               show: push.supported && push.permission === 'default',
               busy: push.busy,
@@ -622,7 +697,13 @@ export function App() {
             )}
 
             {currentSection === 'minhas_os' && (
-              <AuxiliarMobileView tickets={tickets} onSelectTicket={setSelectedTicket} />
+              <AuxiliarMobileView
+                tickets={tickets}
+                onSelectTicket={setSelectedTicket}
+                wasteCollectionSettings={wasteCollectionSettings}
+                urgencyTags={urgencyTags.filter((t) => t.ativo !== false)}
+                certifications={certifications}
+              />
             )}
             {currentSection === 'kanban' && (
               <KanbanBoard tickets={tickets} onSelectTicket={setSelectedTicket} viewMode="kanban" />
@@ -648,18 +729,33 @@ export function App() {
               {currentSection === 'conferencia' && (
                 <ExecutedServicesReport tickets={tickets} onSelectTicket={setSelectedTicket} />
               )}
-              {currentSection === 'indicadores' && <AnalyticsDashboard tickets={tickets} />}
-              {currentSection === 'limpeza_dash' && (
-                <CleaningDashboard logs={cleaningLogs} rooms={allRooms} />
-              )}
-              {currentSection === 'residuos_dash' && (
-                <WasteDashboard
+              {currentSection === 'bi_central' && (
+                <BiHubView
+                  initialTab={biInitialTab}
                   tickets={tickets}
+                  cleaningLogs={cleaningLogs}
+                  rooms={allRooms}
                   wasteTypes={wasteTypes}
+                  urgencyTags={urgencyTags}
+                  teamProfiles={teamProfiles}
                   onSelectTicket={setSelectedTicket}
                 />
               )}
+              {currentSection === 'calendario' && (
+                <CalendarCrmView
+                  tickets={tickets}
+                  teamProfiles={teamProfiles}
+                  urgencyTags={urgencyTags}
+                  onSelectTicket={setSelectedTicket}
+                />
+              )}
+              {currentSection === 'certificacoes' && (
+                <CertificationsCrud certifications={certifications} />
+              )}
               {currentSection === 'residuos_tipos' && <WasteTypesCrud wasteTypes={wasteTypes} />}
+              {currentSection === 'residuos_config' && (
+                <WasteCollectionConfigCrud settings={wasteCollectionSettings} />
+              )}
               {currentSection === 'qrcodes' && (
                 <QRCodeCenter rooms={rooms} onOpenQRPageForRoom={(code) => openMaintenanceOS(code)} />
               )}
@@ -669,9 +765,15 @@ export function App() {
                   onOpenQRPageForRoom={(code) => openMaintenanceOS(code)}
                 />
               )}
-              {currentSection === 'etiquetas' && <UrgencyTagsCrud tags={urgencyTags} />}
+              {currentSection === 'etiquetas' && (
+                <UrgencyTagsCrud tags={urgencyTags} certifications={certifications} />
+              )}
               {currentSection === 'usuarios' && (
-                <UsersCrud users={teamProfiles} roleDefinitions={roleDefinitions} />
+                <UsersCrud
+                  users={teamProfiles}
+                  roleDefinitions={roleDefinitions}
+                  certifications={certifications}
+                />
               )}
               {currentSection === 'cargos' && <RolesCrud roles={roleDefinitions} />}
             </Suspense>
@@ -680,7 +782,7 @@ export function App() {
           <footer className="bg-white dark:bg-[#0F172A] border-t border-[#d8d9e0] dark:border-slate-800 py-3 px-6 text-xs text-[#4b5563] dark:text-slate-400 print:hidden">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1">
               <span>
-                <strong>SIG-Manut v3.2</strong> • Sistema Interno de Gestão - Manutenção • SENAI
+                <strong>SIG-Manut v4.0</strong> • Sistema Interno de Gestão - Manutenção • SENAI
                 Ourinhos (7.94)
               </span>
               <span>PSI v.05 & LGPD • Norma FR.7.94-36</span>
@@ -694,6 +796,8 @@ export function App() {
           onClose={() => setSelectedTicket(null)}
           teamProfiles={teamProfiles.filter((u) => u.ativo !== false)}
           urgencyTags={urgencyTags.filter((t) => t.ativo !== false)}
+          certifications={certifications}
+          wasteCollectionSettings={wasteCollectionSettings}
         />
 
         <SettingsModal
@@ -703,6 +807,8 @@ export function App() {
             setIsSettingsOpen(false);
             setDemoAction(mode);
           }}
+          pushDeviceRegistered={push.deviceRegisteredInDb}
+          onSendServerTestPush={push.sendServerTestPush}
           pushState={{
             supported: push.supported,
             permission: push.permission,

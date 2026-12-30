@@ -21,6 +21,14 @@ import {
   Users,
   ChevronRight,
   AlertCircle,
+  Printer,
+  ShieldAlert,
+  Lock,
+  BadgeCheck,
+  Calendar,
+  Ban,
+  Receipt,
+  Check,
 } from 'lucide-react';
 import {
   Ticket,
@@ -29,10 +37,22 @@ import {
   TipoAtendimento,
   UrgencyTag,
   UserProfile,
+  Certification,
+  WasteCollectionSettings,
+  AssigneeRole,
+  ArptData,
 } from '../types';
-import { MaintenanceService, DEFAULT_URGENCY_TAGS } from '../services/maintenanceService';
+import {
+  MaintenanceService,
+  DEFAULT_URGENCY_TAGS,
+  DEFAULT_CERTIFICATIONS,
+  DEFAULT_WASTE_COLLECTION_SETTINGS,
+  validateExecutorCertifications,
+} from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
 import { compressImageFile } from '../utils/imageCompress';
+import { printServiceOrderDocument } from '../utils/printOsAndArpt';
+import { ArptModal } from './ArptModal';
 
 interface TicketDetailModalProps {
   ticket: Ticket | null;
@@ -40,9 +60,42 @@ interface TicketDetailModalProps {
   onClose: () => void;
   teamProfiles: UserProfile[];
   urgencyTags?: UrgencyTag[];
+  certifications?: Certification[];
+  wasteCollectionSettings?: WasteCollectionSettings;
 }
 
 type StepId = 1 | 2 | 3;
+
+const DAY_LABELS: Record<string, string> = {
+  SEG: 'Seg',
+  TER: 'Ter',
+  QUA: 'Qua',
+  QUI: 'Qui',
+  SEX: 'Sex',
+  SAB: 'Sáb',
+  DOM: 'Dom',
+};
+
+function getInitials(nome: string): string {
+  const parts = (nome || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatDateBr(dateStr?: string): string {
+  if (!dateStr) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  const dt = new Date(dateStr);
+  return Number.isNaN(dt.getTime()) ? dateStr : dt.toLocaleString('pt-BR');
+}
+
+function formatCurrency(val?: number): string {
+  return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 function formatTimer(startIso: string, tick: number): string {
   const sec = Math.max(0, Math.floor((tick - new Date(startIso).getTime()) / 1000));
@@ -58,22 +111,55 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   onClose,
   teamProfiles,
   urgencyTags = DEFAULT_URGENCY_TAGS,
+  certifications = DEFAULT_CERTIFICATIONS,
+  wasteCollectionSettings = DEFAULT_WASTE_COLLECTION_SETTINGS,
 }) => {
-  const { currentUser, canTriage: isSupervisor, canExecute } = useAuth();
+  const {
+    currentUser,
+    canTriage: isSupervisor,
+    canExecute,
+    canApproveEquipment,
+    isBackupSupervisor,
+  } = useAuth();
   const conclusaoFileRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<StepId>(1);
   const [tick, setTick] = useState(Date.now());
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [showManualHHT, setShowManualHHT] = useState(false);
+  const [arptOpen, setArptOpen] = useState(false);
+  const [arptLocalSaved, setArptLocalSaved] = useState<ArptData | null>(null);
 
   // Etapa 1 — Triagem & Designação
   const [necessidadeAvaliada, setNecessidadeAvaliada] = useState('');
   const [prioridade, setPrioridade] = useState<Prioridade>('MEDIA');
   const [tipoAtendimento, setTipoAtendimento] = useState<TipoAtendimento>('INTERNO');
   const [dataPlanejada, setDataPlanejada] = useState('');
+  const [planejadoHoraInicio, setPlanejadoHoraInicio] = useState('');
+  const [planejadoHoraFim, setPlanejadoHoraFim] = useState('');
+  const [exigeArptManual, setExigeArptManual] = useState(false);
   const [etiquetasSelecionadas, setEtiquetasSelecionadas] = useState<string[]>([]);
-  const [designados, setDesignados] = useState<Array<{ uid: string; nome: string; nif?: string }>>([]);
+  const [designados, setDesignados] = useState<
+    Array<{ uid: string; nome: string; nif?: string; papel: AssigneeRole; avatarUrl?: string }>
+  >([]);
+  const [nrBlockError, setNrBlockError] = useState<string | null>(null);
+
+  // Governança de Equipamento & Cotações de Terceiros
+  const [authObs, setAuthObs] = useState('');
+  const [showThirdPartyPanel, setShowThirdPartyPanel] = useState(false);
+  const [showRejectBox, setShowRejectBox] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [quoteFornecedor, setQuoteFornecedor] = useState('');
+  const [quoteCnpj, setQuoteCnpj] = useState('');
+  const [quoteValor, setQuoteValor] = useState('');
+  const [quotePrazo, setQuotePrazo] = useState('');
+  const [quoteObs, setQuoteObs] = useState('');
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
+  const [terceiroEmpresa, setTerceiroEmpresa] = useState('');
+  const [terceiroSap, setTerceiroSap] = useState('');
+  const [terceiroValorFinal, setTerceiroValorFinal] = useState('');
+  const [terceiroInicio, setTerceiroInicio] = useState('');
+  const [terceiroFim, setTerceiroFim] = useState('');
 
   // Etapa 2 — Execução & Materiais
   const [matDesc, setMatDesc] = useState('');
@@ -107,10 +193,41 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
     setNecessidadeAvaliada(ticket.necessidadeAvaliada || '');
     setPrioridade(ticket.prioridade);
-    setTipoAtendimento(ticket.tipoAtendimento);
+    setTipoAtendimento(
+      ticket.autorizacao?.status === 'APROVADO_TERCEIRO'
+        ? 'EXTERNO'
+        : ticket.autorizacao?.status === 'APROVADO_INTERNO'
+        ? 'INTERNO'
+        : ticket.tipoAtendimento,
+    );
     setDataPlanejada(ticket.planejamento?.dataPlanejada || '');
+    setPlanejadoHoraInicio(ticket.planejamento?.planejadoHoraInicio || '');
+    setPlanejadoHoraFim(ticket.planejamento?.planejadoHoraFim || '');
+    setExigeArptManual(Boolean(ticket.exigeArpt));
+    setArptLocalSaved(ticket.arptDados || null);
     setEtiquetasSelecionadas(ticket.etiquetas || []);
-    setDesignados(ticket.tecnicosDesignados || []);
+    setDesignados(
+      (ticket.tecnicosDesignados || []).map((t) => ({
+        uid: t.uid,
+        nome: t.nome,
+        nif: t.nif,
+        papel: t.papel || 'EXECUTOR',
+        avatarUrl: t.avatarUrl,
+      })),
+    );
+    setNrBlockError(null);
+    setAuthObs(ticket.autorizacao?.observacoes || '');
+    setShowThirdPartyPanel(ticket.status === 'em_cotacao_terceiro');
+    setShowRejectBox(false);
+    setRejectReason('');
+    setSelectedQuoteId(undefined);
+    setTerceiroEmpresa(ticket.autorizacao?.terceiroEmpresa || '');
+    setTerceiroSap(ticket.autorizacao?.terceiroSapProcesso || '');
+    setTerceiroValorFinal(
+      ticket.autorizacao?.terceiroValorFinal ? String(ticket.autorizacao.terceiroValorFinal) : '',
+    );
+    setTerceiroInicio(ticket.autorizacao?.terceiroPeriodoInicio || '');
+    setTerceiroFim(ticket.autorizacao?.terceiroPeriodoFim || '');
     setRelatoTecnico(ticket.execucao?.relatoTecnico || '');
     setFotosConclusao(ticket.execucao?.fotosConclusao || []);
     setShowReturnBox(false);
@@ -129,6 +246,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   if (!isOpen || !ticket) return null;
 
   const isWaste = ticket.categoria === 'COLETA_RESIDUOS';
+  const isTransporte = ticket.categoria === 'TRANSPORTE';
+  const isUnidadeMovel = ticket.categoria === 'UNIDADE_MOVEL';
+  const isEquipamento = ticket.categoria === 'EQUIPAMENTO';
+  const isEquipmentBlocked =
+    isEquipamento &&
+    (ticket.status === 'aguardando_autorizacao' || ticket.status === 'em_cotacao_terceiro');
+  const isAuthModeLocked =
+    isEquipamento &&
+    (ticket.autorizacao?.status === 'APROVADO_INTERNO' ||
+      ticket.autorizacao?.status === 'APROVADO_TERCEIRO');
+  const isClosedOrCanceled = ticket.status === 'finalizado' || ticket.status === 'cancelado';
+
   const residuos = ticket.residuosTipos || [];
   const hasDescricao = Boolean(ticket.descricao && ticket.descricao.trim().length > 0);
   const fallbackDescricao = isWaste
@@ -137,6 +266,56 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const isRunning = ticket.status === 'em_execucao';
   const activeStart = ticket.execucao?.emAndamentoDesde || ticket.execucao?.dataInicio;
   const horasPreview = MaintenanceService.calculateHours(wlInicio, wlTermino);
+
+  // Calcula NRs obrigatórias e exigência automática de ARPT pelas etiquetas selecionadas
+  const matchedTags = urgencyTags.filter((tag) =>
+    etiquetasSelecionadas.some(
+      (sel) =>
+        sel.toLowerCase() === tag.nome.toLowerCase() ||
+        sel.toLowerCase() === tag.id.toLowerCase() ||
+        sel.toLowerCase() === tag.slug.toLowerCase(),
+    ),
+  );
+  const requiredCertIdSet = new Set<string>();
+  matchedTags.forEach((tag) => {
+    (tag.requiredCertificationIds || []).forEach((id) => requiredCertIdSet.add(id));
+  });
+  const requiredNrs = Array.from(requiredCertIdSet).map((id) => {
+    const cert = certifications.find((c) => c.id === id);
+    return cert ? cert.codigo : id;
+  });
+  const autoRequiresArpt =
+    matchedTags.some((t) => Boolean(t.exigeArpt)) ||
+    Array.from(requiredCertIdSet).some((id) =>
+      Boolean(certifications.find((c) => c.id === id)?.exigeArpt),
+    );
+  const effectiveRequiresArpt = Boolean(exigeArptManual || ticket.exigeArpt || autoRequiresArpt);
+
+  // Verifica em tempo real quais EXECUTORes selecionados têm NR faltando/vencida
+  const invalidExecutors =
+    tipoAtendimento === 'INTERNO'
+      ? designados
+          .filter((d) => d.papel === 'EXECUTOR')
+          .map((d) => {
+            const prof = teamProfiles.find((p) => p.uid === d.uid);
+            if (!prof) return null;
+            const v = validateExecutorCertifications(
+              prof,
+              etiquetasSelecionadas,
+              urgencyTags,
+              certifications,
+            );
+            return v.ok ? null : { nome: d.nome, uid: d.uid, ...v };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      : [];
+
+  const formatCertIssues = (res: { missing: string[]; expired: string[] }) => {
+    const parts: string[] = [];
+    if (res.missing.length > 0) parts.push(`Faltam: ${res.missing.join(', ')}`);
+    if (res.expired.length > 0) parts.push(`Vencidas: ${res.expired.join(', ')}`);
+    return parts.join(' | ');
+  };
 
   const renderResiduosBadges = () =>
     residuos.length > 0 ? (
@@ -165,24 +344,89 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     ) : null;
 
   const toggleEtiqueta = (nome: string) => {
-    if (!isSupervisor) return;
+    if (!isSupervisor || isEquipmentBlocked) return;
+    setNrBlockError(null);
     setEtiquetasSelecionadas((prev) =>
       prev.includes(nome) ? prev.filter((i) => i !== nome) : [...prev, nome],
     );
   };
 
-  const toggleOficial = (p: UserProfile) => {
-    if (!isSupervisor) return;
+  const toggleOficial = (p: UserProfile, forcedRole?: AssigneeRole) => {
+    if (!isSupervisor || isEquipmentBlocked) return;
+    setNrBlockError(null);
     const exists = designados.some((d) => d.uid === p.uid);
+    if (exists && !forcedRole) {
+      setDesignados((prev) => prev.filter((d) => d.uid !== p.uid));
+      return;
+    }
+
+    const validation = validateExecutorCertifications(
+      p,
+      etiquetasSelecionadas,
+      urgencyTags,
+      certifications,
+    );
+    const desiredRole: AssigneeRole = forcedRole || 'EXECUTOR';
+
+    if (desiredRole === 'EXECUTOR' && !validation.ok) {
+      setNrBlockError(
+        `${p.nome} não pode atuar como Executor (${formatCertIssues(validation)}). Só pode atuar como Auxiliar!`,
+      );
+      return;
+    }
+
+    setDesignados((prev) => {
+      const idx = prev.findIndex((d) => d.uid === p.uid);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], papel: desiredRole, avatarUrl: p.avatarUrl };
+        return next;
+      }
+      return [
+        ...prev,
+        { uid: p.uid, nome: p.nome, nif: p.nif, papel: desiredRole, avatarUrl: p.avatarUrl },
+      ];
+    });
+  };
+
+  const handleSetMemberRole = (p: UserProfile, papel: AssigneeRole) => {
+    if (!isSupervisor || isEquipmentBlocked) return;
+    setNrBlockError(null);
+    if (papel === 'EXECUTOR') {
+      const validation = validateExecutorCertifications(
+        p,
+        etiquetasSelecionadas,
+        urgencyTags,
+        certifications,
+      );
+      if (!validation.ok) {
+        setNrBlockError(
+          `${p.nome} não pode atuar como Executor (${formatCertIssues(validation)}). Só pode atuar como Auxiliar!`,
+        );
+        return;
+      }
+    }
     setDesignados((prev) =>
-      exists ? prev.filter((d) => d.uid !== p.uid) : [...prev, { uid: p.uid, nome: p.nome, nif: p.nif }],
+      prev.map((d) => (d.uid === p.uid ? { ...d, papel } : d)),
     );
   };
 
   const handleSaveTriagem = async () => {
-    if (!currentUser || !isSupervisor) return;
-    setIsSubmitting(true);
+    if (!currentUser || !isSupervisor || isEquipmentBlocked) return;
     setErro(null);
+    setNrBlockError(null);
+
+    if (tipoAtendimento === 'INTERNO' && invalidExecutors.length > 0) {
+      const msg = invalidExecutors
+        .map((ie) => `${ie.nome}: ${formatCertIssues(ie)}`)
+        .join(' • ');
+      setNrBlockError(
+        `Triagem bloqueada! Há Executor(es) sem NR obrigatória válida: ${msg}. Altere para Auxiliar ou remova antes de salvar.`,
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       await MaintenanceService.triageAndAssignTicket(
         ticket.id,
@@ -192,7 +436,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           tipoAtendimento,
           etiquetas: etiquetasSelecionadas,
           dataPlanejada: dataPlanejada || undefined,
-          tecnicos: designados,
+          planejadoHoraInicio: planejadoHoraInicio || undefined,
+          planejadoHoraFim: planejadoHoraFim || undefined,
+          exigeArpt: exigeArptManual || autoRequiresArpt,
+          tecnicos: tipoAtendimento === 'INTERNO' ? designados : [],
         },
         currentUser,
       );
@@ -204,8 +451,136 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     }
   };
 
+  // --- Handlers de Governança de Equipamento ---
+  const handleAuthorizeInternal = async () => {
+    if (!currentUser || !canApproveEquipment) return;
+    setIsSubmitting(true);
+    setErro(null);
+    try {
+      await MaintenanceService.authorizeEquipmentInternal(ticket.id, currentUser, authObs.trim() || undefined);
+      setTipoAtendimento('INTERNO');
+      onClose();
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao autorizar manutenção interna.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleStartQuoting = async () => {
+    if (!currentUser || !canApproveEquipment) return;
+    setIsSubmitting(true);
+    setErro(null);
+    try {
+      await MaintenanceService.startEquipmentQuoting(ticket.id, currentUser, authObs.trim() || undefined);
+      setShowThirdPartyPanel(true);
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao iniciar cotação com terceiros.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAddQuote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canApproveEquipment) return;
+    if (!quoteFornecedor.trim()) {
+      setErro('Informe o nome do fornecedor para registrar o orçamento.');
+      return;
+    }
+    const valorNum = Number(String(quoteValor).replace(',', '.'));
+    if (Number.isNaN(valorNum) || valorNum < 0) {
+      setErro('Informe um valor válido em R$.');
+      return;
+    }
+    setIsSubmitting(true);
+    setErro(null);
+    try {
+      await MaintenanceService.addServiceOrderQuote(
+        ticket.id,
+        {
+          fornecedor: quoteFornecedor.trim(),
+          cnpj: quoteCnpj.trim() || undefined,
+          valor: valorNum,
+          prazoExecucao: quotePrazo.trim() || undefined,
+          observacoes: quoteObs.trim() || undefined,
+        },
+        currentUser || undefined,
+      );
+      setQuoteFornecedor('');
+      setQuoteCnpj('');
+      setQuoteValor('');
+      setQuotePrazo('');
+      setQuoteObs('');
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao registrar orçamento.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteQuote = async (quoteId: string) => {
+    if (!canApproveEquipment) return;
+    setErro(null);
+    try {
+      await MaintenanceService.deleteServiceOrderQuote(quoteId, ticket.id);
+      if (selectedQuoteId === quoteId) setSelectedQuoteId(undefined);
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao remover orçamento.');
+    }
+  };
+
+  const handleFinalizeThirdParty = async () => {
+    if (!currentUser || !canApproveEquipment) return;
+    if (!terceiroEmpresa.trim() || !terceiroSap.trim() || !terceiroValorFinal.trim() || !terceiroInicio || !terceiroFim) {
+      setErro('Preencha Empresa vencedora, Nº Processo SAP, Valor Final e Período previsto (Início e Fim).');
+      return;
+    }
+    const valorNum = Number(String(terceiroValorFinal).replace(',', '.'));
+    if (Number.isNaN(valorNum) || valorNum < 0) {
+      setErro('Informe um Valor Final válido.');
+      return;
+    }
+    setIsSubmitting(true);
+    setErro(null);
+    try {
+      await MaintenanceService.finalizeEquipmentThirdParty(ticket.id, currentUser, {
+        empresa: terceiroEmpresa.trim(),
+        sapProcesso: terceiroSap.trim(),
+        valorFinal: valorNum,
+        periodoInicio: terceiroInicio,
+        periodoFim: terceiroFim,
+        quoteId: selectedQuoteId,
+        observacoes: authObs.trim() || undefined,
+      });
+      onClose();
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao finalizar contratação terceirizada.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRejectEquipment = async () => {
+    if (!currentUser || !canApproveEquipment) return;
+    if (!rejectReason.trim()) {
+      setErro('Informe o motivo para recusar/cancelar a solicitação.');
+      return;
+    }
+    setIsSubmitting(true);
+    setErro(null);
+    try {
+      await MaintenanceService.rejectEquipmentAuthorization(ticket.id, currentUser, rejectReason.trim());
+      onClose();
+    } catch (err: any) {
+      setErro(err.message || 'Erro ao recusar solicitação.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleStartExec = async () => {
-    if (!currentUser) return;
+    if (!currentUser || isEquipmentBlocked) return;
     setIsSubmitting(true);
     setErro(null);
     try {
@@ -218,7 +593,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   };
 
   const handlePauseExec = async () => {
-    if (!currentUser) return;
+    if (!currentUser || isEquipmentBlocked) return;
     setIsSubmitting(true);
     setErro(null);
     try {
@@ -303,7 +678,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   };
 
   const handleConcluirExecucao = async () => {
-    if (!currentUser) return;
+    if (!currentUser || isEquipmentBlocked) return;
     setErro(null);
     // Na coleta de resíduos, apenas a foto de comprovação é obrigatória; relato é opcional
     if (isWaste) {
@@ -380,14 +755,22 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
       ? Wrench
       : ticket.categoria === 'UNIDADE_MOVEL'
       ? Truck
+      : ticket.categoria === 'TRANSPORTE'
+      ? Package
       : isWaste
       ? Recycle
       : Building2;
 
-  const categoryLabel = isWaste ? 'Coleta Resíduos' : ticket.categoria.replace('_', ' ');
+  const categoryLabel = isWaste
+    ? 'Coleta Resíduos'
+    : isTransporte
+    ? 'Transporte'
+    : isUnidadeMovel
+    ? 'Unid. Móvel'
+    : ticket.categoria.replace('_', ' ');
 
   const steps: Array<{ id: StepId; label: string; desc: string }> = [
-    { id: 1, label: 'Triagem', desc: 'Urgência e equipe' },
+    { id: 1, label: 'Triagem', desc: isEquipmentBlocked ? 'Aguard. Gestão' : 'Urgência e equipe' },
     { id: 2, label: 'Execução', desc: isRunning ? 'Cronômetro ativo' : 'Tempo e fotos' },
     { id: 3, label: 'Aprovação', desc: 'Antes × Depois' },
   ];
@@ -396,7 +779,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-4xl bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-[#d8d9e0] dark:border-slate-800 overflow-hidden my-4">
         {/* Cabeçalho Compacto */}
-        <div className="bg-[#b01020] px-5 py-3.5 text-white flex items-center justify-between gap-3">
+        <div className="bg-[#b01020] px-5 py-3.5 text-white flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-black text-base sm:text-lg font-mono">{ticket.numeroOS}</h2>
@@ -408,6 +791,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 <Clock className="w-3 h-3" />
                 {isRunning && activeStart ? formatTimer(activeStart, tick) : `${(ticket.totalHHT || 0).toFixed(2)}h`}
               </span>
+              {effectiveRequiresArpt && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">
+                  <ShieldAlert className="w-3 h-3" />
+                  ARPT
+                </span>
+              )}
+              {isBackupSupervisor && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/90 text-white px-2 py-0.5 rounded-full">
+                  <BadgeCheck className="w-3 h-3" />
+                  Atuando como Supervisor Reserva
+                </span>
+              )}
             </div>
             <p className="text-xs text-red-100 truncate mt-0.5 flex items-center gap-1">
               <MapPin className="w-3 h-3 shrink-0" />
@@ -416,14 +811,41 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
               </span>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar janela"
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                printServiceOrderDocument(ticket, {
+                  urgencyTags,
+                  wasteConfig: wasteCollectionSettings,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
+              title="Imprimir Ordem de Serviço"
+            >
+              <Printer className="w-4 h-4" />
+              <span className="hidden sm:inline">Imprimir O.S.</span>
+            </button>
+            {effectiveRequiresArpt && (
+              <button
+                type="button"
+                onClick={() => setArptOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-extrabold cursor-pointer transition-colors"
+                title="Preencher / Imprimir Análise de Risco (ARPT)"
+              >
+                <ShieldAlert className="w-4 h-4" />
+                <span>ARPT</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar janela"
+              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Stepper Visual de 3 Etapas */}
@@ -475,7 +897,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
             <div className="space-y-4">
               {/* Resumo rápido da abertura */}
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-[#d8d9e0] dark:border-slate-700 flex flex-col sm:flex-row gap-3">
-                <div className="flex-1 space-y-1 text-xs">
+                <div className="flex-1 space-y-1.5 text-xs">
                   <div className="font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
                     Solicitação ({ticket.finalidade})
                   </div>
@@ -516,6 +938,406 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 )}
               </div>
 
+              {/* Blocos Específicos por Categoria */}
+              {isWaste && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                  <Clock className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                  <span>
+                    <strong>Dias/horários permitidos de coleta:</strong>{' '}
+                    {(wasteCollectionSettings.diasSemana || []).map((d) => DAY_LABELS[d.toUpperCase()] || d).join(', ')} •{' '}
+                    <strong className="font-mono">
+                      {wasteCollectionSettings.horarioInicio}–{wasteCollectionSettings.horarioFim}
+                    </strong>
+                    {wasteCollectionSettings.janelasExtras ? ` • ${wasteCollectionSettings.janelasExtras}` : ''}
+                  </span>
+                </div>
+              )}
+
+              {isUnidadeMovel && ticket.unidadeMovel && (ticket.unidadeMovel.local || ticket.unidadeMovel.dataChegada || ticket.unidadeMovel.dataInstalacao || ticket.unidadeMovel.dataDesinstalacao || ticket.unidadeMovel.dataSaida) && (
+                <div className="p-3.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800 text-xs space-y-1">
+                  <div className="font-extrabold uppercase text-[#004B8D] dark:text-sky-300 flex items-center gap-1.5">
+                    <Truck className="w-4 h-4" />
+                    <span>Cronograma Unidade Móvel ({ticket.finalidade})</span>
+                  </div>
+                  {ticket.unidadeMovel.local && (
+                    <div><strong>Local:</strong> {ticket.unidadeMovel.local}</div>
+                  )}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    {ticket.unidadeMovel.dataChegada && (
+                      <span><strong>Chegada:</strong> {formatDateBr(ticket.unidadeMovel.dataChegada)}</span>
+                    )}
+                    {ticket.unidadeMovel.dataInstalacao && (
+                      <span><strong>Instalação:</strong> {formatDateBr(ticket.unidadeMovel.dataInstalacao)}</span>
+                    )}
+                    {ticket.unidadeMovel.dataDesinstalacao && (
+                      <span><strong>Desinstalação:</strong> {formatDateBr(ticket.unidadeMovel.dataDesinstalacao)}</span>
+                    )}
+                    {ticket.unidadeMovel.dataSaida && (
+                      <span><strong>Saída:</strong> {formatDateBr(ticket.unidadeMovel.dataSaida)}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {isTransporte && ticket.transporte && (
+                <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 text-xs space-y-1">
+                  <div className="font-extrabold uppercase text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                    <Package className="w-4 h-4" />
+                    <span>Dados de Transporte — {ticket.transporte.tipoCarga || 'CARGA'}</span>
+                  </div>
+                  <div>
+                    <strong>Descrição:</strong> {ticket.transporte.descricao || '—'}
+                    {ticket.transporte.patrimonio ? ` • Patrimônio: ${ticket.transporte.patrimonio}` : ''}
+                  </div>
+                  <div>
+                    <strong>Trajeto:</strong> {ticket.transporte.origem || '—'} → {ticket.transporte.destino || '—'}
+                  </div>
+                  {ticket.transporte.dataHora && (
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <strong>Previsão de carga:</strong> {formatDateBr(ticket.transporte.dataHora)}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* BLOCO DE GOVERNANÇA DE EQUIPAMENTO & ORÇAMENTOS */}
+              {isEquipamento && (
+                <div
+                  className={`p-4 rounded-2xl border space-y-3 ${
+                    isEquipmentBlocked
+                      ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800'
+                      : ticket.autorizacao?.status === 'RECUSADO'
+                      ? 'bg-red-50/70 dark:bg-red-950/25 border-red-300 dark:border-red-800'
+                      : ticket.autorizacao?.status === 'APROVADO_INTERNO' || ticket.autorizacao?.status === 'APROVADO_TERCEIRO'
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                      : 'bg-slate-50 dark:bg-slate-800/40 border-[#d8d9e0] dark:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase">
+                      {isEquipmentBlocked ? (
+                        <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                      )}
+                      <span>Governança de Equipamento</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900 border border-current/20">
+                      {ticket.status === 'em_cotacao_terceiro'
+                        ? 'Em Cotação de Terceiros'
+                        : ticket.autorizacao?.status === 'APROVADO_INTERNO'
+                        ? 'Autorizado: Manutenção Interna'
+                        : ticket.autorizacao?.status === 'APROVADO_TERCEIRO'
+                        ? 'Finalizado: Empresa Terceira'
+                        : ticket.autorizacao?.status === 'RECUSADO'
+                        ? 'Recusado pela Gestão'
+                        : 'Aguardando Autorização'}
+                    </span>
+                  </div>
+
+                  {isEquipmentBlocked && !canApproveEquipment && (
+                    <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 font-semibold">
+                      Aguardando autorização da Gestão responsável para liberar atendimento. Triagem, atribuição e execução ficam bloqueadas até a decisão.
+                    </div>
+                  )}
+
+                  {/* Decisão da Gestão */}
+                  {isEquipmentBlocked && canApproveEquipment && (
+                    <div className="space-y-3 text-xs">
+                      <div>
+                        <label className="block font-bold mb-1">Observações da Gestão (opcional)</label>
+                        <input
+                          type="text"
+                          value={authObs}
+                          onChange={(e) => setAuthObs(e.target.value)}
+                          placeholder="Justificativa ou orientação para o supervisor..."
+                          className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={handleAuthorizeInternal}
+                          className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Autorizar Manutenção Interna</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            if (ticket.status !== 'em_cotacao_terceiro') {
+                              handleStartQuoting();
+                            } else {
+                              setShowThirdPartyPanel((v) => !v);
+                            }
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <Receipt className="w-4 h-4" />
+                          <span>
+                            {ticket.status === 'em_cotacao_terceiro'
+                              ? 'Gerenciar Orçamentos / Empresa Terceira'
+                              : 'Contratação de Empresa Terceira'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => setShowRejectBox((v) => !v)}
+                          className="px-4 py-2.5 rounded-xl border border-red-300 dark:border-red-800 text-[#b01020] dark:text-red-400 font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-red-50 dark:hover:bg-red-950/30"
+                        >
+                          <Ban className="w-4 h-4" />
+                          <span>Recusar / Cancelar</span>
+                        </button>
+                      </div>
+
+                      {showRejectBox && (
+                        <div className="p-3 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900 space-y-2">
+                          <textarea
+                            rows={2}
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Informe o motivo da recusa ou cancelamento..."
+                            className="w-full p-2 rounded-lg border border-red-200 dark:border-red-800 bg-white dark:bg-slate-900 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={handleRejectEquipment}
+                            className="px-4 py-2 rounded-lg bg-[#b01020] text-white font-bold cursor-pointer"
+                          >
+                            Confirmar Recusa / Cancelamento
+                          </button>
+                        </div>
+                      )}
+
+                      {(showThirdPartyPanel || ticket.status === 'em_cotacao_terceiro') && (
+                        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-800 space-y-3">
+                          <div className="font-extrabold uppercase text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
+                            <Receipt className="w-4 h-4" />
+                            <span>Orçamentos / Cotações ({(ticket.autorizacao?.quotes || []).length})</span>
+                          </div>
+
+                          <form onSubmit={handleAddQuote} className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
+                            <div className="sm:col-span-2">
+                              <label className="block text-[10px] font-bold mb-0.5">Fornecedor *</label>
+                              <input
+                                type="text"
+                                value={quoteFornecedor}
+                                onChange={(e) => setQuoteFornecedor(e.target.value)}
+                                placeholder="Nome da empresa"
+                                className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold mb-0.5">CNPJ</label>
+                              <input
+                                type="text"
+                                value={quoteCnpj}
+                                onChange={(e) => setQuoteCnpj(e.target.value)}
+                                placeholder="00.000.000/0001-00"
+                                className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold mb-0.5">Valor (R$) *</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={quoteValor}
+                                onChange={(e) => setQuoteValor(e.target.value)}
+                                placeholder="0.00"
+                                className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold mb-0.5">Prazo</label>
+                              <input
+                                type="text"
+                                value={quotePrazo}
+                                onChange={(e) => setQuotePrazo(e.target.value)}
+                                placeholder="Ex: 5 dias"
+                                className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              disabled={isSubmitting}
+                              className="p-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> Add
+                            </button>
+                            <div className="sm:col-span-6">
+                              <input
+                                type="text"
+                                value={quoteObs}
+                                onChange={(e) => setQuoteObs(e.target.value)}
+                                placeholder="Observações da cotação (opcional)..."
+                                className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                              />
+                            </div>
+                          </form>
+
+                          {(ticket.autorizacao?.quotes || []).length > 0 && (
+                            <div className="space-y-1.5">
+                              {(ticket.autorizacao?.quotes || []).map((q) => {
+                                const isChosen = selectedQuoteId === q.id || q.selecionada;
+                                return (
+                                  <div
+                                    key={q.id}
+                                    className={`p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+                                      isChosen
+                                        ? 'border-violet-500 bg-violet-50 dark:bg-violet-950/40'
+                                        : 'border-[#d8d9e0] dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-bold">
+                                        {q.fornecedor} {q.cnpj ? `• ${q.cnpj}` : ''}
+                                      </div>
+                                      <div className="text-[11px] text-[#4b5563] dark:text-slate-400">
+                                        <strong className="font-mono text-violet-700 dark:text-violet-300">{formatCurrency(q.valor)}</strong>
+                                        {q.prazoExecucao ? ` • Prazo: ${q.prazoExecucao}` : ''}
+                                        {q.observacoes ? ` • ${q.observacoes}` : ''}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedQuoteId(q.id);
+                                          setTerceiroEmpresa(q.fornecedor);
+                                          setTerceiroValorFinal(String(q.valor));
+                                        }}
+                                        className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 ${
+                                          isChosen
+                                            ? 'bg-violet-600 text-white'
+                                            : 'border border-violet-300 text-violet-700 dark:text-violet-300'
+                                        }`}
+                                      >
+                                        <Check className="w-3 h-3" />
+                                        {isChosen ? 'Selecionada' : 'Usar'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteQuote(q.id)}
+                                        className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                        title="Excluir cotação"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Finalização obrigatória com empresa vencedora + SAP + valor + período */}
+                          <div className="pt-2 border-t border-violet-200 dark:border-violet-800 space-y-2">
+                            <div className="font-extrabold text-[11px] uppercase text-violet-800 dark:text-violet-300">
+                              Aprovar Contratação e Liberar / Finalizar Terceiro
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-bold mb-0.5">Empresa Vencedora *</label>
+                                <input
+                                  type="text"
+                                  value={terceiroEmpresa}
+                                  onChange={(e) => setTerceiroEmpresa(e.target.value)}
+                                  placeholder="Razão social / nome fantasia"
+                                  className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold mb-0.5">Nº Processo de Compra SAP *</label>
+                                <input
+                                  type="text"
+                                  value={terceiroSap}
+                                  onChange={(e) => setTerceiroSap(e.target.value)}
+                                  placeholder="Ex: 4500123456"
+                                  className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold mb-0.5">Valor Final (R$) *</label>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={terceiroValorFinal}
+                                  onChange={(e) => setTerceiroValorFinal(e.target.value)}
+                                  placeholder="0.00"
+                                  className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold mb-0.5">Início Previsto *</label>
+                                  <input
+                                    type="date"
+                                    value={terceiroInicio}
+                                    onChange={(e) => setTerceiroInicio(e.target.value)}
+                                    className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold mb-0.5">Fim Previsto *</label>
+                                  <input
+                                    type="date"
+                                    value={terceiroFim}
+                                    onChange={(e) => setTerceiroFim(e.target.value)}
+                                    className="w-full p-2 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-950"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={handleFinalizeThirdParty}
+                              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                              <span>Confirmar Contratação Terceira</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Resumo quando já autorizado ou recusado */}
+                  {!isEquipmentBlocked && ticket.autorizacao && ticket.autorizacao.status !== 'NAO_APLICAVEL' && ticket.autorizacao.status !== 'PENDENTE' && (
+                    <div className="text-xs space-y-1 text-[#374151] dark:text-slate-200">
+                      <div>
+                        <strong>Decisão por:</strong> {ticket.autorizacao.autorizadoPorNome || 'Gestão'}
+                        {ticket.autorizacao.autorizadoEm ? ` em ${formatDateBr(ticket.autorizacao.autorizadoEm)}` : ''}
+                      </div>
+                      {ticket.autorizacao.status === 'APROVADO_TERCEIRO' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pt-1">
+                          <div><strong>Empresa:</strong> {ticket.autorizacao.terceiroEmpresa || '—'}</div>
+                          <div><strong>SAP:</strong> <span className="font-mono">{ticket.autorizacao.terceiroSapProcesso || '—'}</span></div>
+                          <div><strong>Valor Final:</strong> <span className="font-mono">{formatCurrency(ticket.autorizacao.terceiroValorFinal)}</span></div>
+                          <div>
+                            <strong>Período:</strong> {formatDateBr(ticket.autorizacao.terceiroPeriodoInicio)} → {formatDateBr(ticket.autorizacao.terceiroPeriodoFim)}
+                          </div>
+                        </div>
+                      )}
+                      {ticket.autorizacao.observacoes && (
+                        <div><strong>Observações:</strong> {ticket.autorizacao.observacoes}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Prioridade em chips diretos */}
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
@@ -528,7 +1350,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       <button
                         type="button"
                         key={p}
-                        disabled={!isSupervisor}
+                        disabled={!isSupervisor || isEquipmentBlocked}
                         onClick={() => setPrioridade(p)}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:cursor-default ${
                           active
@@ -547,9 +1369,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 
               {/* Etiquetas coloridas */}
               <div className="space-y-1.5">
-                <label className="text-xs font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
-                  Etiquetas de Classificação
-                </label>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-extrabold uppercase text-[#4b5563] dark:text-slate-400">
+                    Etiquetas de Classificação
+                  </label>
+                  {requiredNrs.length > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 border border-amber-300 dark:border-amber-800">
+                      NRs exigidas: {requiredNrs.join(', ')}
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {urgencyTags.map((tag) => {
                     const active = etiquetasSelecionadas.includes(tag.nome);
@@ -557,7 +1386,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       <button
                         type="button"
                         key={tag.id}
-                        disabled={!isSupervisor}
+                        disabled={!isSupervisor || isEquipmentBlocked}
                         onClick={() => toggleEtiqueta(tag.nome)}
                         className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:cursor-default ${
                           active
@@ -568,90 +1397,253 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       >
                         <Tag className="w-3 h-3" />
                         <span>{tag.nome}</span>
+                        {tag.exigeArpt && (
+                          <span className={`text-[9px] font-black px-1 rounded ${active ? 'bg-black/25' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
+                            ARPT
+                          </span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Oficiais designados */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold uppercase text-[#4b5563] dark:text-slate-400 flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Designar Oficial / Equipe</span>
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {teamProfiles
-                    .filter((p) => ['auxiliar', 'supervisor', 'admin'].includes(p.role))
-                    .map((p) => {
-                      const selected = designados.some((d) => d.uid === p.uid);
+              {/* Tipo de Atendimento + Planejamento + ARPT */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div className="sm:col-span-4">
+                  <label className="block font-bold mb-1">Tipo de Atendimento</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['INTERNO', 'EXTERNO'] as TipoAtendimento[]).map((mode) => {
+                      const active = tipoAtendimento === mode;
                       return (
                         <button
                           type="button"
-                          key={p.uid}
-                          disabled={!isSupervisor}
-                          onClick={() => toggleOficial(p)}
-                          className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer disabled:cursor-default ${
-                            selected
-                              ? 'border-[#b01020] bg-red-50 dark:bg-red-950/30'
-                              : 'border-[#d8d9e0] dark:border-slate-700'
+                          key={mode}
+                          disabled={!isSupervisor || isEquipmentBlocked || isAuthModeLocked}
+                          onClick={() => {
+                            setTipoAtendimento(mode);
+                            setNrBlockError(null);
+                          }}
+                          className={`py-2 px-3 rounded-xl border font-bold text-xs cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed ${
+                            active
+                              ? 'bg-[#004B8D] text-white border-[#004B8D]'
+                              : 'border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">{p.nome}</div>
-                            <div className="text-[10px] text-[#4b5563] dark:text-slate-400 truncate">
-                              {p.cargo || p.especialidade || p.setor || `NIF ${p.nif}`}
-                            </div>
-                          </div>
-                          {selected && <CheckCircle2 className="w-4 h-4 text-[#b01020] dark:text-red-400 shrink-0" />}
+                          {mode === 'INTERNO' ? 'Equipe Interna' : 'Empresa Externa (Terceiro)'}
                         </button>
                       );
                     })}
+                  </div>
+                  {isAuthModeLocked && (
+                    <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400 mt-1 font-semibold">
+                      Definido pela autorização da Gestão responsável (bloqueado para alteração).
+                    </p>
+                  )}
                 </div>
-              </div>
 
-              {/* Orientação + campos compactos */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="sm:col-span-3">
-                  <label className="block font-bold mb-1">Orientação técnica ao oficial (opcional)</label>
-                  <input
-                    type="text"
-                    disabled={!isSupervisor}
-                    value={necessidadeAvaliada}
-                    onChange={(e) => setNecessidadeAvaliada(e.target.value)}
-                    placeholder="Ex: Verificar disjuntor Q2 antes de substituir o relé..."
-                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Atendimento</label>
-                  <select
-                    disabled={!isSupervisor}
-                    value={tipoAtendimento}
-                    onChange={(e) => setTipoAtendimento(e.target.value as TipoAtendimento)}
-                    className="w-full p-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
-                  >
-                    <option value="INTERNO">Interno (Equipe Própria)</option>
-                    <option value="EXTERNO">Externo (Terceirizado)</option>
-                  </select>
-                </div>
                 <div>
                   <label className="block font-bold mb-1">Data Planejada</label>
                   <input
                     type="date"
-                    disabled={!isSupervisor}
+                    disabled={!isSupervisor || isEquipmentBlocked}
                     value={dataPlanejada}
                     onChange={(e) => setDataPlanejada(e.target.value)}
                     className="w-full p-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold mb-1">Hora Início</label>
+                  <input
+                    type="time"
+                    disabled={!isSupervisor || isEquipmentBlocked}
+                    value={planejadoHoraInicio}
+                    onChange={(e) => setPlanejadoHoraInicio(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Hora Fim</label>
+                  <input
+                    type="time"
+                    disabled={!isSupervisor || isEquipmentBlocked}
+                    value={planejadoHoraFim}
+                    onChange={(e) => setPlanejadoHoraFim(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <label className="w-full p-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-amber-50/50 dark:bg-amber-950/20 flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      disabled={!isSupervisor || isEquipmentBlocked}
+                      checked={exigeArptManual || autoRequiresArpt}
+                      onChange={(e) => setExigeArptManual(e.target.checked)}
+                      className="rounded accent-amber-600"
+                    />
+                    <span className="font-bold text-amber-900 dark:text-amber-200 leading-tight">
+                      Exige ARPT
+                      {autoRequiresArpt && (
+                        <span className="block text-[9px] font-semibold opacity-80">Auto pela etiqueta/NR</span>
+                      )}
+                    </span>
+                  </label>
+                </div>
               </div>
 
-              {isSupervisor && (
+              {/* Oficiais designados (quando INTERNO) */}
+              {tipoAtendimento === 'INTERNO' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="text-xs font-extrabold uppercase text-[#4b5563] dark:text-slate-400 flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" />
+                      <span>Designar Equipe (Executor × Auxiliar)</span>
+                    </label>
+                    <span className="text-[10.5px] text-[#4b5563] dark:text-slate-400">
+                      Executores exigem NRs válidas para as etiquetas selecionadas
+                    </span>
+                  </div>
+
+                  {nrBlockError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-400 dark:border-red-700 text-red-900 dark:text-red-200 text-xs font-bold flex items-start gap-2"
+                    >
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#b01020] dark:text-red-400" />
+                      <span>{nrBlockError}</span>
+                    </div>
+                  )}
+
+                  {invalidExecutors.length > 0 && !nrBlockError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start gap-2"
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        Atenção: {invalidExecutors.map((i) => `${i.nome} (${formatCertIssues(i)})`).join(' • ')}. Só pode atuar como Auxiliar!
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {teamProfiles
+                      .filter((p) => ['auxiliar', 'supervisor', 'admin'].includes(p.role))
+                      .map((p) => {
+                        const assigned = designados.find((d) => d.uid === p.uid);
+                        const selected = Boolean(assigned);
+                        const certCheck = validateExecutorCertifications(
+                          p,
+                          etiquetasSelecionadas,
+                          urgencyTags,
+                          certifications,
+                        );
+                        const isInvalidSelectedExec = selected && assigned?.papel === 'EXECUTOR' && !certCheck.ok;
+                        return (
+                          <div
+                            key={p.uid}
+                            className={`p-2.5 rounded-xl border transition-all space-y-2 ${
+                              isInvalidSelectedExec
+                                ? 'border-red-500 bg-red-50/80 dark:bg-red-950/40'
+                                : selected
+                                ? 'border-[#b01020] bg-red-50/50 dark:bg-red-950/25'
+                                : 'border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              disabled={!isSupervisor || isEquipmentBlocked}
+                              onClick={() => toggleOficial(p)}
+                              className="w-full text-left flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="w-8 h-8 rounded-full bg-[#004B8D] text-white text-[10px] font-black flex items-center justify-center overflow-hidden shrink-0">
+                                  {p.avatarUrl ? (
+                                    <img src={p.avatarUrl} alt={p.nome} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <span>{getInitials(p.nome)}</span>
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold truncate">{p.nome}</div>
+                                  <div className="text-[10px] text-[#4b5563] dark:text-slate-400 truncate">
+                                    {p.cargo || p.especialidade || p.setor || `NIF ${p.nif}`}
+                                  </div>
+                                </div>
+                              </div>
+                              {selected && (
+                                <CheckCircle2 className="w-4 h-4 text-[#b01020] dark:text-red-400 shrink-0" />
+                              )}
+                            </button>
+
+                            {!certCheck.ok && requiredNrs.length > 0 && (
+                              <div className="text-[10px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-950/50 px-2 py-1 rounded-lg space-y-1">
+                                <div>
+                                  NR pendente: {formatCertIssues(certCheck)}
+                                </div>
+                                {!selected && isSupervisor && !isEquipmentBlocked && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleOficial(p, 'AUXILIAR')}
+                                    className="font-extrabold underline text-[#004B8D] dark:text-sky-300 cursor-pointer"
+                                  >
+                                    + Adicionar como Auxiliar
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {selected && (
+                              <div className="grid grid-cols-2 gap-1 pt-0.5">
+                                {(['EXECUTOR', 'AUXILIAR'] as AssigneeRole[]).map((papel) => {
+                                  const isRoleActive = assigned?.papel === papel;
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={papel}
+                                      disabled={!isSupervisor || isEquipmentBlocked}
+                                      onClick={() => handleSetMemberRole(p, papel)}
+                                      className={`py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer disabled:cursor-default ${
+                                        isRoleActive
+                                          ? papel === 'EXECUTOR'
+                                            ? certCheck.ok
+                                              ? 'bg-emerald-600 text-white border-emerald-600'
+                                              : 'bg-red-600 text-white border-red-600'
+                                            : 'bg-slate-700 text-white border-slate-700'
+                                          : 'border-[#d8d9e0] dark:border-slate-700 text-[#4b5563] dark:text-slate-300'
+                                      }`}
+                                    >
+                                      {papel === 'EXECUTOR' ? 'Executor' : 'Auxiliar'}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* Orientação */}
+              <div className="text-xs">
+                <label className="block font-bold mb-1">Orientação técnica ao oficial (opcional)</label>
+                <input
+                  type="text"
+                  disabled={!isSupervisor || isEquipmentBlocked}
+                  value={necessidadeAvaliada}
+                  onChange={(e) => setNecessidadeAvaliada(e.target.value)}
+                  placeholder="Ex: Verificar disjuntor Q2 antes de substituir o relé..."
+                  className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm"
+                />
+              </div>
+
+              {isSupervisor && !isEquipmentBlocked && !isClosedOrCanceled && (
                 <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#d8d9e0] dark:border-slate-800">
                   <button
                     type="button"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || invalidExecutors.length > 0}
                     onClick={handleSaveTriagem}
                     className="px-6 py-3 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-60"
                   >
@@ -666,6 +1658,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           {/* ETAPA 2: EXECUÇÃO, CRONÔMETRO & MATERIAIS */}
           {step === 2 && (
             <div className="space-y-4">
+              {isEquipmentBlocked && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start gap-2">
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                  <span>
+                    Execução bloqueada: esta O.S. de Equipamento aguarda autorização da Gestão responsável na etapa 1 (Triagem).
+                  </span>
+                </div>
+              )}
               {/* Barra de controle rápido do cronômetro */}
               <div
                 className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
@@ -688,7 +1688,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                   </div>
                 </div>
 
-                {canExecute && ticket.status !== 'finalizado' && (
+                {canExecute && !isEquipmentBlocked && !isClosedOrCanceled && (
                   <div className="flex flex-wrap gap-2">
                     {!isRunning ? (
                       <button
@@ -910,7 +1910,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 ))}
               </div>
 
-              {canExecute && ticket.status !== 'finalizado' && (
+              {canExecute && !isEquipmentBlocked && !isClosedOrCanceled && (
                 <div className="flex justify-end pt-2 border-t border-[#d8d9e0] dark:border-slate-800">
                   <button
                     type="button"
@@ -1030,6 +2030,17 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                     <strong>Observações:</strong> {ticket.avaliacao.observacoes}
                   </div>
                 </div>
+              ) : ticket.status === 'cancelado' ? (
+                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-800 dark:text-red-300 text-xs font-semibold text-center space-y-1">
+                  <div className="font-extrabold uppercase">O.S. Recusada / Cancelada</div>
+                  {ticket.autorizacao?.observacoes && (
+                    <div>Motivo: {ticket.autorizacao.observacoes}</div>
+                  )}
+                </div>
+              ) : isEquipmentBlocked ? (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-semibold text-center">
+                  Aguardando autorização da Gestão responsável na etapa de Triagem.
+                </div>
               ) : isSupervisor ? (
                 <div className="space-y-3 pt-1">
                   <textarea
@@ -1090,6 +2101,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           )}
         </div>
       </div>
+
+      <ArptModal
+        ticket={{ ...ticket, arptDados: arptLocalSaved || ticket.arptDados }}
+        isOpen={arptOpen}
+        onClose={() => setArptOpen(false)}
+        requiredNrs={requiredNrs}
+        onSaved={(arpt) => setArptLocalSaved(arpt)}
+      />
 
       {lightboxUrl && (
         <div

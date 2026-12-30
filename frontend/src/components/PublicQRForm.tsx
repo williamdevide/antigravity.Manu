@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Building2,
   Wrench,
+  Package,
   Truck,
   Recycle,
   AlertTriangle,
@@ -15,6 +16,10 @@ import {
   MapPin,
   Sun,
   Moon,
+  Clock,
+  Calendar,
+  Info,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   RoomEnvironment,
@@ -24,8 +29,13 @@ import {
   Ticket,
   UserProfile,
   WasteType,
+  WasteCollectionSettings,
 } from '../types';
-import { MaintenanceService, DEFAULT_WASTE_TYPES } from '../services/maintenanceService';
+import {
+  MaintenanceService,
+  DEFAULT_WASTE_TYPES,
+  DEFAULT_WASTE_COLLECTION_SETTINGS,
+} from '../services/maintenanceService';
 import { compressImageFile } from '../utils/imageCompress';
 import { useTheme } from '../contexts/ThemeContext';
 import { MamutLogo } from './MamutLogo';
@@ -37,13 +47,42 @@ interface PublicQRFormProps {
   prefillUser?: UserProfile | null;
   backLabel?: string;
   wasteTypes?: WasteType[];
+  wasteCollectionSettings?: WasteCollectionSettings;
 }
 
 const SOLICITANTE_STORAGE_KEY = 'sigmanu_v2_last_solicitante';
 
+const DAY_LABELS: Record<string, string> = {
+  SEG: 'Seg',
+  TER: 'Ter',
+  QUA: 'Qua',
+  QUI: 'Qui',
+  SEX: 'Sex',
+  SAB: 'Sáb',
+  DOM: 'Dom',
+};
+
+function formatWasteDays(dias: string[]): string {
+  if (!dias || dias.length === 0) return 'Consulte a supervisão';
+  return dias.map((d) => DAY_LABELS[d.toUpperCase()] || d).join(', ');
+}
+
 function formatCategoryLabel(cat: OsCategory): string {
   if (cat === 'COLETA_RESIDUOS') return 'Coleta de Resíduos';
-  return cat.replace('_', ' ');
+  if (cat === 'TRANSPORTE') return 'Transporte';
+  if (cat === 'UNIDADE_MOVEL') return 'Unidade Móvel';
+  if (cat === 'EQUIPAMENTO') return 'Equipamento';
+  return 'Predial';
+}
+
+function formatDateBr(dateStr?: string): string {
+  if (!dateStr) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  const dt = new Date(dateStr);
+  return Number.isNaN(dt.getTime()) ? dateStr : dt.toLocaleString('pt-BR');
 }
 
 export const PublicQRForm: React.FC<PublicQRFormProps> = ({
@@ -53,6 +92,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   prefillUser,
   backLabel = 'Painel',
   wasteTypes = DEFAULT_WASTE_TYPES,
+  wasteCollectionSettings = DEFAULT_WASTE_COLLECTION_SETTINGS,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -70,16 +110,49 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
   const [prioridade, setPrioridade] = useState<Prioridade>('MEDIA');
   const [descricao, setDescricao] = useState('');
   const [selectedWasteTypes, setSelectedWasteTypes] = useState<string[]>([]);
+  // Unidade Móvel
+  const [mobileLocal, setMobileLocal] = useState('');
+  const [mobileDataChegada, setMobileDataChegada] = useState('');
+  const [mobileDataInstalacao, setMobileDataInstalacao] = useState('');
+  const [mobileDataDesinstalacao, setMobileDataDesinstalacao] = useState('');
+  const [mobileDataSaida, setMobileDataSaida] = useState('');
+  // Transporte
+  const [transporteTipoCarga, setTransporteTipoCarga] = useState<'MATERIAL' | 'EQUIPAMENTO'>('MATERIAL');
+  const [transporteDescricao, setTransporteDescricao] = useState('');
+  const [transportePatrimonio, setTransportePatrimonio] = useState('');
+  const [transporteOrigem, setTransporteOrigem] = useState('');
+  const [transporteDestino, setTransporteDestino] = useState('');
+  const [transporteDataHora, setTransporteDataHora] = useState('');
+
   const [fotos, setFotos] = useState<string[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdTicket, setCreatedTicket] = useState<Ticket | null>(null);
 
   const isWaste = categoria === 'COLETA_RESIDUOS';
+  const isTransporte = categoria === 'TRANSPORTE';
+  const isUnidadeMovel = categoria === 'UNIDADE_MOVEL';
+  const isEquipamento = categoria === 'EQUIPAMENTO';
   // Mantém apenas tipos ativos ordenados conforme configuração da supervisão
   const activeWasteTypes = [...wasteTypes]
     .filter((w) => w.ativo !== false)
     .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+
+  const handleSelectCategoria = (nextCat: OsCategory) => {
+    setCategoria(nextCat);
+    setErro(null);
+    if (nextCat === 'UNIDADE_MOVEL') {
+      if (!(['CORRETIVA', 'INSTALACAO', 'DESINSTALACAO'] as FinalidadeServico[]).includes(finalidade)) {
+        setFinalidade('CORRETIVA');
+      }
+    } else if (nextCat === 'TRANSPORTE') {
+      setFinalidade('TRANSPORTE');
+    } else if (nextCat === 'COLETA_RESIDUOS') {
+      setFinalidade('COLETA');
+    } else if (!(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA'] as FinalidadeServico[]).includes(finalidade)) {
+      setFinalidade('CORRETIVA');
+    }
+  };
 
   const toggleWasteType = (nomeResiduo: string) => {
     setSelectedWasteTypes((prev) =>
@@ -122,7 +195,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
       if (matched) {
         setSelectedRoomId(matched.id);
         if (matched.isUnidadeMovel) {
-          setCategoria('UNIDADE_MOVEL');
+          handleSelectCategoria('UNIDADE_MOVEL');
         }
         return;
       }
@@ -179,6 +252,31 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
         setErro('É obrigatório anexar pelo menos 1 foto dos resíduos para solicitar a coleta.');
         return;
       }
+    } else if (isTransporte) {
+      if (transporteDescricao.trim().length < 2) {
+        setErro(
+          transporteTipoCarga === 'EQUIPAMENTO'
+            ? 'Informe o nome do equipamento a ser transportado.'
+            : 'Informe a descrição do material a ser transportado.',
+        );
+        return;
+      }
+      if (transporteOrigem.trim().length < 2) {
+        setErro('Informe o local de origem do transporte.');
+        return;
+      }
+      if (transporteDestino.trim().length < 2) {
+        setErro('Informe o local de destino do transporte.');
+        return;
+      }
+      if (!transporteDataHora) {
+        setErro('Informe a data e hora prevista para a carga.');
+        return;
+      }
+      if (fotos.length === 0) {
+        setErro('É obrigatório anexar pelo menos 1 foto da carga/material para abrir a O.S.');
+        return;
+      }
     } else {
       if (descricao.trim().length < 5) {
         setErro('Descreva o problema encontrado com pelo menos 5 caracteres.');
@@ -197,6 +295,43 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
         JSON.stringify({ nome: nome.trim(), nif: nif.trim(), email: email.trim() })
       );
 
+      const unidadeMovelPayload = isUnidadeMovel
+        ? {
+            local: mobileLocal.trim() || undefined,
+            dataChegada: finalidade === 'INSTALACAO' ? mobileDataChegada || undefined : undefined,
+            dataInstalacao: finalidade === 'INSTALACAO' ? mobileDataInstalacao || undefined : undefined,
+            dataDesinstalacao: finalidade === 'DESINSTALACAO' ? mobileDataDesinstalacao || undefined : undefined,
+            dataSaida: finalidade === 'DESINSTALACAO' ? mobileDataSaida || undefined : undefined,
+          }
+        : undefined;
+
+      const transporteIso =
+        isTransporte && transporteDataHora
+          ? (() => {
+              const dt = new Date(transporteDataHora);
+              return Number.isNaN(dt.getTime()) ? transporteDataHora : dt.toISOString();
+            })()
+          : undefined;
+
+      const transportePayload = isTransporte
+        ? {
+            tipoCarga: transporteTipoCarga,
+            descricao: transporteDescricao.trim(),
+            patrimonio:
+              transporteTipoCarga === 'EQUIPAMENTO' && transportePatrimonio.trim()
+                ? transportePatrimonio.trim()
+                : undefined,
+            origem: transporteOrigem.trim(),
+            destino: transporteDestino.trim(),
+            dataHora: transporteIso,
+          }
+        : undefined;
+
+      const descricaoFinal = isTransporte
+        ? descricao.trim() ||
+          `${transporteTipoCarga === 'EQUIPAMENTO' ? 'Equipamento' : 'Material'}: ${transporteDescricao.trim()} (${transporteOrigem.trim()} → ${transporteDestino.trim()})`
+        : descricao.trim();
+
       const ticket = await MaintenanceService.createPublicTicket({
         categoria,
         equipamento:
@@ -207,7 +342,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               }
             : undefined,
         tipoAtendimento: 'INTERNO',
-        finalidade: isWaste ? 'COLETA' : finalidade,
+        finalidade: isWaste ? 'COLETA' : isTransporte ? 'TRANSPORTE' : finalidade,
         prioridade,
         solicitante: {
           nome: nome.trim(),
@@ -215,9 +350,15 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
           email: email.trim(),
         },
         room: selectedRoom,
-        descricao: descricao.trim(),
+        descricao: descricaoFinal,
         fotosDataUrls: fotos,
         residuosTipos: isWaste ? selectedWasteTypes : undefined,
+        unidadeMovel: unidadeMovelPayload,
+        transporte: transportePayload,
+        extra: {
+          unidadeMovel: unidadeMovelPayload,
+          transporte: transportePayload,
+        },
       });
 
       setCreatedTicket(ticket);
@@ -234,6 +375,17 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
     setSelectedWasteTypes([]);
     setEquipNome('');
     setEquipPatrimonio('');
+    setMobileLocal('');
+    setMobileDataChegada('');
+    setMobileDataInstalacao('');
+    setMobileDataDesinstalacao('');
+    setMobileDataSaida('');
+    setTransporteTipoCarga('MATERIAL');
+    setTransporteDescricao('');
+    setTransportePatrimonio('');
+    setTransporteOrigem('');
+    setTransporteDestino('');
+    setTransporteDataHora('');
     setFotos([]);
     setErro(null);
   };
@@ -283,7 +435,9 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
             <div>
               <h2 className="text-xl font-black">Solicitação Registrada!</h2>
               <p className="text-sm text-[#374151] dark:text-slate-300 mt-1">
-                O Supervisor de Manutenção e a Gestão foram notificados.
+                {createdTicket.status === 'aguardando_autorizacao'
+                  ? 'A O.S. de Equipamento foi encaminhada para autorização da Gestão responsável.'
+                  : 'O Supervisor de Manutenção e a Gestão foram notificados.'}
               </p>
             </div>
             <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-left space-y-1.5 text-sm">
@@ -293,14 +447,75 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                   {createdTicket.numeroOS}
                 </span>
               </div>
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-slate-500 dark:text-slate-400">Status:</span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                    createdTicket.status === 'aguardando_autorizacao'
+                      ? 'bg-amber-50 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
+                      : 'bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/50 dark:text-sky-200 dark:border-sky-800'
+                  }`}
+                >
+                  {createdTicket.status === 'aguardando_autorizacao'
+                    ? 'Aguardando autorização da Gestão'
+                    : 'Novo (Aguardando triagem)'}
+                </span>
+              </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Ambiente:</span>
-                <span className="font-semibold">{createdTicket.ambiente.localNome}</span>
+                <span className="font-semibold text-right">{createdTicket.ambiente.localNome}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Categoria:</span>
                 <span className="font-semibold">{formatCategoryLabel(createdTicket.categoria)}</span>
               </div>
+              {createdTicket.transporte && (
+                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Carga ({createdTicket.transporte.tipoCarga}):</span>
+                    <span className="font-semibold text-right">
+                      {createdTicket.transporte.descricao}
+                      {createdTicket.transporte.patrimonio ? ` (${createdTicket.transporte.patrimonio})` : ''}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Trajeto:</span>
+                    <span className="font-semibold text-right">
+                      {createdTicket.transporte.origem} → {createdTicket.transporte.destino}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Previsão:</span>
+                    <span className="font-semibold text-right">{formatDateBr(createdTicket.transporte.dataHora)}</span>
+                  </div>
+                </div>
+              )}
+              {createdTicket.unidadeMovel && (createdTicket.unidadeMovel.local || createdTicket.unidadeMovel.dataChegada || createdTicket.unidadeMovel.dataDesinstalacao) && (
+                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+                  {createdTicket.unidadeMovel.local && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Local Unid. Móvel:</span>
+                      <span className="font-semibold text-right">{createdTicket.unidadeMovel.local}</span>
+                    </div>
+                  )}
+                  {createdTicket.unidadeMovel.dataChegada && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Chegada / Instalação:</span>
+                      <span className="font-semibold text-right">
+                        {formatDateBr(createdTicket.unidadeMovel.dataChegada)} / {formatDateBr(createdTicket.unidadeMovel.dataInstalacao)}
+                      </span>
+                    </div>
+                  )}
+                  {createdTicket.unidadeMovel.dataDesinstalacao && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Desinstalação / Saída:</span>
+                      <span className="font-semibold text-right">
+                        {formatDateBr(createdTicket.unidadeMovel.dataDesinstalacao)} / {formatDateBr(createdTicket.unidadeMovel.dataSaida)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
               {createdTicket.residuosTipos && createdTicket.residuosTipos.length > 0 && (
                 <div className="pt-1 space-y-1.5">
                   <span className="text-slate-500 dark:text-slate-400 block">Tipos de resíduo:</span>
@@ -368,7 +583,7 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                 onChange={(e) => {
                   setSelectedRoomId(e.target.value);
                   const room = rooms.find((r) => r.id === e.target.value);
-                  if (room?.isUnidadeMovel) setCategoria('UNIDADE_MOVEL');
+                  if (room?.isUnidadeMovel) handleSelectCategoria('UNIDADE_MOVEL');
                 }}
                 aria-label="Ambiente ou Unidade Móvel"
                 className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#b01020]"
@@ -450,12 +665,13 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
                 2. Tipo de Manutenção *
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(
                   [
                     { id: 'PREDIAL', label: 'Predial', Icon: Building2 },
                     { id: 'EQUIPAMENTO', label: 'Equipamento', Icon: Wrench },
                     { id: 'UNIDADE_MOVEL', label: 'Unid. Móvel', Icon: Truck },
+                    { id: 'TRANSPORTE', label: 'Transporte', Icon: Package },
                     { id: 'COLETA_RESIDUOS', label: 'Coleta Resíduos', Icon: Recycle },
                   ] as const
                 ).map(({ id, label, Icon }) => {
@@ -463,12 +679,14 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                   const activeClasses =
                     id === 'COLETA_RESIDUOS'
                       ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                      : id === 'TRANSPORTE'
+                      ? 'bg-indigo-700 text-white border-indigo-700 shadow-sm'
                       : 'bg-[#b01020] text-white border-[#b01020] shadow-sm';
                   return (
                     <button
                       type="button"
                       key={id}
-                      onClick={() => setCategoria(id)}
+                      onClick={() => handleSelectCategoria(id)}
                       className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 text-xs font-bold transition-all cursor-pointer ${
                         active
                           ? activeClasses
@@ -482,40 +700,82 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                 })}
               </div>
 
-              {categoria === 'EQUIPAMENTO' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
-                      Nome do Equipamento (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={equipNome}
-                      onChange={(e) => setEquipNome(e.target.value)}
-                      placeholder="Ex: Torno CNC, Projetor, Ar Split"
-                      className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#b01020]"
-                    />
+              {isEquipamento && (
+                <div className="space-y-3 pt-2">
+                  <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      O.S. de Equipamento será enviada primeiro para autorização da Gestão responsável (Manutenção Interna ou Contratação de Terceiro).
+                    </span>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
-                      Nº Patrimônio / Série (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={equipPatrimonio}
-                      onChange={(e) => setEquipPatrimonio(e.target.value)}
-                      placeholder="Ex: PAT-40821"
-                      className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono outline-none focus:ring-2 focus:ring-[#b01020]"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                        Nome do Equipamento (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={equipNome}
+                        onChange={(e) => setEquipNome(e.target.value)}
+                        placeholder="Ex: Torno CNC, Projetor, Ar Split"
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#b01020]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                        Nº Patrimônio / Série (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={equipPatrimonio}
+                        onChange={(e) => setEquipPatrimonio(e.target.value)}
+                        placeholder="Ex: PAT-40821"
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono outline-none focus:ring-2 focus:ring-[#b01020]"
+                      />
+                    </div>
                   </div>
+                </div>
+              )}
+
+              {isWaste && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-100 text-xs space-y-1.5">
+                  <div className="flex items-center gap-2 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    <Clock className="w-4 h-4 shrink-0" />
+                    <span>Horários recomendados para Coleta de Resíduos</span>
+                  </div>
+                  <p className="text-[12px] font-semibold">
+                    Dias: <strong>{formatWasteDays(wasteCollectionSettings.diasSemana)}</strong> • Horário:{' '}
+                    <strong className="font-mono">
+                      {wasteCollectionSettings.horarioInicio} às {wasteCollectionSettings.horarioFim}
+                    </strong>
+                  </p>
+                  {wasteCollectionSettings.janelasExtras && (
+                    <p className="text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span>{wasteCollectionSettings.janelasExtras}</span>
+                    </p>
+                  )}
+                  {wasteCollectionSettings.observacoes && (
+                    <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/90 flex items-start gap-1.5">
+                      <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{wasteCollectionSettings.observacoes}</span>
+                    </p>
+                  )}
+                  <p className="text-[10.5px] italic text-emerald-700 dark:text-emerald-300">
+                    Você pode registrar a solicitação a qualquer momento; o recolhimento será programado nas janelas acima.
+                  </p>
                 </div>
               )}
             </section>
 
-            {/* Finalidade & Descrição (ou Tipos de Resíduo quando Coleta) */}
+            {/* Finalidade & Descrição (ou Tipos de Resíduo / Transporte / Unidade Móvel) */}
             <section className="space-y-3">
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
-                {isWaste ? '3. Tipos e Detalhes dos Resíduos' : '3. Detalhes do Problema'}
+                {isWaste
+                  ? '3. Tipos e Detalhes dos Resíduos'
+                  : isTransporte
+                  ? '3. Dados do Transporte'
+                  : '3. Detalhes do Problema'}
               </h2>
 
               {isWaste ? (
@@ -568,6 +828,209 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                     })}
                   </div>
                 </div>
+              ) : isTransporte ? (
+                <div className="space-y-3 p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800/70">
+                  <div>
+                    <label className="block text-xs font-bold mb-1.5 text-[#374151] dark:text-slate-200">
+                      Tipo de Carga *
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['MATERIAL', 'EQUIPAMENTO'] as const).map((tipo) => (
+                        <button
+                          type="button"
+                          key={tipo}
+                          onClick={() => setTransporteTipoCarga(tipo)}
+                          className={`min-h-[42px] px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            transporteTipoCarga === tipo
+                              ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300'
+                          }`}
+                        >
+                          {tipo === 'MATERIAL' ? 'Material / Insumos' : 'Equipamento'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {transporteTipoCarga === 'EQUIPAMENTO' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                          Qual equipamento? *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={transporteDescricao}
+                          onChange={(e) => setTransporteDescricao(e.target.value)}
+                          placeholder="Ex: Máquina de Solda MIG"
+                          className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                          Nº Patrimônio (opcional)
+                        </label>
+                        <input
+                          type="text"
+                          value={transportePatrimonio}
+                          onChange={(e) => setTransportePatrimonio(e.target.value)}
+                          placeholder="Ex: PAT-50219"
+                          className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-600"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                        Descrição do Material *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={transporteDescricao}
+                        onChange={(e) => setTransporteDescricao(e.target.value)}
+                        placeholder="Ex: 3 caixas de eletrodos, barras de aço, mobiliário..."
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-600"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                        Local de Origem *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={transporteOrigem}
+                        onChange={(e) => setTransporteOrigem(e.target.value)}
+                        placeholder="Ex: Bloco A — Almoxarifado"
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                        Local de Destino *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={transporteDestino}
+                        onChange={(e) => setTransporteDestino(e.target.value)}
+                        placeholder="Ex: Unidade Móvel / Bloco B"
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                      Data e hora prevista para carga *
+                    </label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={transporteDataHora}
+                      onChange={(e) => setTransporteDataHora(e.target.value)}
+                      className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-indigo-600"
+                    />
+                  </div>
+                </div>
+              ) : isUnidadeMovel ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'CORRETIVA', label: 'Corretiva' },
+                        { id: 'INSTALACAO', label: 'Instalação' },
+                        { id: 'DESINSTALACAO', label: 'Desinstalação' },
+                      ] as Array<{ id: FinalidadeServico; label: string }>
+                    ).map((f) => (
+                      <button
+                        type="button"
+                        key={f.id}
+                        onClick={() => setFinalidade(f.id)}
+                        className={`min-h-[42px] px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                          finalidade === f.id
+                            ? 'bg-[#004B8D] text-white border-[#004B8D]'
+                            : 'border-[#d8d9e0] dark:border-slate-700 text-[#374151] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(finalidade === 'INSTALACAO' || finalidade === 'DESINSTALACAO') && (
+                    <div className="p-3.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800/70 space-y-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                          Local da {finalidade === 'INSTALACAO' ? 'Instalação' : 'Desinstalação'}
+                        </label>
+                        <input
+                          type="text"
+                          value={mobileLocal}
+                          onChange={(e) => setMobileLocal(e.target.value)}
+                          placeholder="Ex: Prefeitura de Ourinhos — Praça Central"
+                          className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#004B8D]"
+                        />
+                      </div>
+                      {finalidade === 'INSTALACAO' ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                              Data prevista de chegada
+                            </label>
+                            <input
+                              type="date"
+                              value={mobileDataChegada}
+                              onChange={(e) => setMobileDataChegada(e.target.value)}
+                              className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#004B8D]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                              Data prevista de instalação
+                            </label>
+                            <input
+                              type="date"
+                              value={mobileDataInstalacao}
+                              onChange={(e) => setMobileDataInstalacao(e.target.value)}
+                              className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#004B8D]"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                              Data prevista de desinstalação
+                            </label>
+                            <input
+                              type="date"
+                              value={mobileDataDesinstalacao}
+                              onChange={(e) => setMobileDataDesinstalacao(e.target.value)}
+                              className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#004B8D]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
+                              Data prevista de saída
+                            </label>
+                            <input
+                              type="date"
+                              value={mobileDataSaida}
+                              onChange={(e) => setMobileDataSaida(e.target.value)}
+                              className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#004B8D]"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(['CORRETIVA', 'PREVENTIVA', 'PREDITIVA', 'MELHORIA'] as FinalidadeServico[]).map((f) => (
@@ -589,16 +1052,22 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold mb-1 text-[#374151] dark:text-slate-300">
-                  {isWaste ? 'Descrição dos resíduos (opcional)' : 'Descrição do problema encontrado *'}
+                  {isWaste
+                    ? 'Descrição dos resíduos (opcional)'
+                    : isTransporte
+                    ? 'Observações adicionais do transporte (opcional)'
+                    : 'Descrição do problema encontrado *'}
                 </label>
                 <textarea
-                  required={!isWaste}
+                  required={!isWaste && !isTransporte}
                   rows={3}
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
                   placeholder={
                     isWaste
                       ? 'Opcional: volume aproximado, ponto exato na oficina ou observações de manuseio.'
+                      : isTransporte
+                      ? 'Opcional: cuidados especiais, peso aproximado, necessidade de empilhadeira ou contato no destino.'
                       : 'Descreva o defeito, local exato dentro do ambiente e se impede o uso da sala/equipamento.'
                   }
                   className="w-full p-3 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-[#b01020]"
@@ -610,7 +1079,11 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#374151] dark:text-slate-300">
-                  {isWaste ? '4. Fotos dos Resíduos * (mínimo 1)' : '4. Fotos do Problema * (mínimo 1)'}
+                  {isWaste
+                    ? '4. Fotos dos Resíduos * (mínimo 1)'
+                    : isTransporte
+                    ? '4. Fotos da Carga / Material * (mínimo 1)'
+                    : '4. Fotos do Problema * (mínimo 1)'}
                 </h2>
                 <span className="text-xs font-mono text-[#4b5563] dark:text-slate-400">
                   {fotos.length}/6 foto(s)
@@ -664,6 +1137,8 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                 className={`w-full py-3.5 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60 transition-all active:scale-[0.99] cursor-pointer ${
                   isWaste
                     ? 'bg-teal-700 hover:bg-teal-800'
+                    : isTransporte
+                    ? 'bg-indigo-700 hover:bg-indigo-800'
                     : 'bg-[#b01020] hover:bg-[#8f0d19]'
                 }`}
               >
@@ -673,6 +1148,10 @@ export const PublicQRForm: React.FC<PublicQRFormProps> = ({
                     ? 'Registrando O.S....'
                     : isWaste
                     ? 'Solicitar Coleta de Resíduos'
+                    : isTransporte
+                    ? 'Solicitar Transporte'
+                    : isEquipamento
+                    ? 'Enviar O.S. para Autorização da Gestão'
                     : 'Enviar Ordem de Serviço'}
                 </span>
               </button>

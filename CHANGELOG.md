@@ -2,6 +2,41 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [4.0.0] - 2026-12-30
+
+### Added
+- **Governança de Equipamentos & Orçamentos de Terceiros:**
+  - O.S. `EQUIPAMENTO` nasce bloqueada em `aguardando_autorizacao` (`autorizacao_status = 'PENDENTE'`), visível como bloqueada para o Supervisor até decisão de um usuário `gestao` com flag `pode_aprovar_equipamento = true` (ou `admin`).
+  - Fluxo completo: **Manutenção Interna** (destrava imediatamente), **Contratação de Empresa Terceira** (`em_cotacao_terceiro` com múltiplos orçamentos em `public.service_order_quotes`, só liberando ao definir empresa vencedora, nº processo de compra SAP, valor final e período previsto) ou **Recusa/Cancelamento** com justificativa.
+- **Supervisor Reserva (Gestão):**
+  - Flag `supervisor_reserva` no cadastro de usuários `gestao`, sempre pronta no banco via `public.is_effective_supervisor()` e no frontend via `AuthContext.isEffectiveSupervisor`, registrando `actor_role: 'gestao (supervisor reserva)'` em `audit_logs`.
+- **NRs / Certificados, Etiquetas de Classificação & Trava Executor × Auxiliar:**
+  - Novo CRUD `NRs & Certificados` (`public.certifications`, seed com 8 NRs SENAI e flag `exige_arpt`), subcadastro por profissional com validade opcional (`public.user_certifications`) e upload de foto/avatar (`os-photos/avatars/`).
+  - Evolução de *Grau de Necessidade* para **Etiquetas de Classificação** (`UrgencyTagsCrud.tsx`) com vínculo de NRs obrigatórias (`public.tag_certifications`) e flag `exige_arpt`.
+  - Na atribuição da O.S. (`INTERNO`), cada profissional recebe papel `EXECUTOR` ou `AUXILIAR` com **bloqueio rígido** via `validateExecutorCertifications` impedindo `EXECUTOR` sem NR válida/em dia.
+- **Novo Tipo `TRANSPORTE` & Evolução de `UNIDADE_MOVEL`:**
+  - `TRANSPORTE` com tipo de carga (`MATERIAL` ou `EQUIPAMENTO` + patrimônio), local de origem, local de destino e data/hora prevista de carga.
+  - `UNIDADE_MOVEL` com finalidades exclusivas `CORRETIVA`, `INSTALACAO` (local, chegada, instalação) e `DESINSTALACAO` (local, desinstalação, saída).
+- **Configuração de Coleta de Resíduos (`WasteCollectionConfigCrud.tsx`):**
+  - Singleton `public.waste_collection_settings` (dias da semana, horário início/fim, janelas extras e observações) exibido em banner informativo destacado na abertura QR e detalhes da O.S. sem bloquear abertura fora do horário.
+- **Impressão A4 de O.S. & ARPT Editável (`printOsAndArpt.ts`, `ArptModal.tsx`):**
+  - Impressão A4 institucional SENAI Ourinhos (7.94) para qualquer O.S. (todos os blocos condicionais + 3 assinaturas) e ARPT editável/salva (`arpt_dados`), pré-preenchida pelas NRs aplicáveis, riscos, EPIs, medidas preventivas, LOTO e 4 assinaturas.
+- **Agenda / Calendário CRM (`CalendarCrmView.tsx`):**
+  - 4 visualizações (**Mês**, **Semana**, **Dia**, **Grade Horária 07h–21h**) com filtros, fotos/avatares dos atribuídos e abertura direta da O.S.
+- **Central de BI Unificada (`BiHubView.tsx`):**
+  - Todos os BIs reunidos em um único item de menu com 4 abas: **Manutenção & HHT | Limpeza | Coleta de Resíduos | Terceiros & Transporte** (novo painel Recharts de custos SAP, status de autorização e transporte/unidade móvel).
+
+### Fixed
+- **Alertas e Push no Celular (`send-web-push`, `usePushNotifications.ts`, `notificationAlert.ts`, `sw.js`, `Navbar.tsx`, `SettingsModal.tsx`):**
+  - `send-web-push` não exclui mais `caller.id` quando `excludeProfileId` não é informado explicitamente (permitindo testar do PC para o celular do mesmo usuário) e formata `EQUIPAMENTO` e `TRANSPORTE`.
+  - Corrigido bug que silenciava a 1ª notificação quando a lista inicial vinha vazia; adicionado alerta visual piscante global + vibração reforçada + indicador `deviceRegisteredInDb` + botão **Enviar Push Real (Servidor)**.
+- **AnalyticsDashboard.tsx:** adicionada categoria `TRANSPORTE` em `CAT_META`, `porCategoria` e filtro de categoria.
+
+### Security
+- Migration `supabase/migrations/011_v4_governance_nr_transport_calendar.sql` aplicada no Supabase com `is_effective_supervisor()` / `can_approve_equipment()` (`SECURITY DEFINER SET search_path = public`, revogadas de `PUBLIC`/`anon`), triggers `guard_profile_update()` / `guard_service_order_update()` atualizados, overloads antigos removidos, RLS `anon` sem `current_user_role()` e `avatars/` protegido contra upload anônimo.
+- `printOsAndArpt.ts` com `escapeHtml()`, `safeImageUrl()` (bloqueando SVG/XSS) e sem JS inline.
+- `npm audit --omit=dev`: `0` vulnerabilidades no frontend e backend.
+
 ## [3.2.0] - 2026-12-29
 
 ### Added

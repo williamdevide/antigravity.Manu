@@ -17,6 +17,8 @@ import {
   ChevronRight,
   LayoutGrid,
   AlignJustify,
+  Lock,
+  ShieldAlert,
 } from 'lucide-react';
 import { Ticket, TicketStatus, OsCategory, Prioridade } from '../types';
 import { MaintenanceService } from '../services/maintenanceService';
@@ -58,7 +60,30 @@ interface ColumnConfig {
   badgeClass: string;
 }
 
+function getInitials(nome: string): string {
+  const parts = (nome || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 const COLUMNS: ColumnConfig[] = [
+  {
+    id: 'aguardando_autorizacao',
+    title: 'Aguard. Autorização',
+    shortTitle: 'Autoriz.',
+    accentBar: 'bg-amber-600',
+    dotColor: 'bg-amber-600',
+    badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+  },
+  {
+    id: 'em_cotacao_terceiro',
+    title: 'Cotação Terceiro',
+    shortTitle: 'Cotação',
+    accentBar: 'bg-violet-600',
+    dotColor: 'bg-violet-600',
+    badgeClass: 'bg-violet-100 text-violet-900 dark:bg-violet-950/80 dark:text-violet-300 border-violet-300 dark:border-violet-800',
+  },
   {
     id: 'novo',
     title: 'Novo (Triagem)',
@@ -158,6 +183,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       t.ambiente.localNome.toLowerCase().includes(term) ||
       (t.equipamento?.nome || '').toLowerCase().includes(term) ||
       (t.equipamento?.patrimonio || '').toLowerCase().includes(term) ||
+      (t.transporte?.origem || '').toLowerCase().includes(term) ||
+      (t.transporte?.destino || '').toLowerCase().includes(term) ||
+      (t.transporte?.descricao || '').toLowerCase().includes(term) ||
       t.solicitante.nome.toLowerCase().includes(term);
 
     const matchesCat = filterCategoria === 'TODAS' || t.categoria === filterCategoria;
@@ -187,16 +215,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
-  const handleDragStart = (e: React.DragEvent, id: string) => {
-    if (!canExecute) return;
-    setDraggedTicketId(id);
-    e.dataTransfer.setData('text/plain', id);
+  const isBlockedEquipmentStatus = (status: TicketStatus) =>
+    status === 'aguardando_autorizacao' || status === 'em_cotacao_terceiro';
+
+  const handleDragStart = (e: React.DragEvent, ticket: Ticket) => {
+    if (!canExecute || isBlockedEquipmentStatus(ticket.status)) return;
+    setDraggedTicketId(ticket.id);
+    e.dataTransfer.setData('text/plain', ticket.id);
   };
 
   const handleDrop = async (e: React.DragEvent, targetStatus: TicketStatus) => {
     e.preventDefault();
     setDragOverColumn(null);
+    if (isBlockedEquipmentStatus(targetStatus)) return;
     const id = e.dataTransfer.getData('text/plain') || draggedTicketId;
+    const srcTicket = tickets.find((t) => t.id === id);
+    if (srcTicket && isBlockedEquipmentStatus(srcTicket.status)) {
+      setDraggedTicketId(null);
+      return;
+    }
     if (id && canExecute) {
       await MaintenanceService.updateTicketStatus(id, targetStatus);
       setDraggedTicketId(null);
@@ -222,6 +259,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       PREDIAL: { label: 'Predial', Icon: Building2, cls: 'text-[#004B8D] dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-900' },
       EQUIPAMENTO: { label: 'Equipamento', Icon: Wrench, cls: 'text-[#b01020] dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-900' },
       UNIDADE_MOVEL: { label: 'Unid. Móvel', Icon: Truck, cls: 'text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-900' },
+      TRANSPORTE: { label: 'Transporte', Icon: Package, cls: 'text-indigo-800 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-900' },
       COLETA_RESIDUOS: { label: 'Coleta Resíduos', Icon: Recycle, cls: 'text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-900' },
     }[cat];
     const Icon = cfg.Icon;
@@ -261,6 +299,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <option value="PREDIAL">Predial</option>
             <option value="EQUIPAMENTO">Equipamento</option>
             <option value="UNIDADE_MOVEL">Unidade Móvel</option>
+            <option value="TRANSPORTE">Transporte</option>
             <option value="COLETA_RESIDUOS">Coleta de Resíduos</option>
           </select>
           <select value={filterPrioridade} onChange={(e) => setFilterPrioridade(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold outline-none">
@@ -413,13 +452,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           Nenhuma O.S. nesta etapa
                         </div>
                       ) : (
-                        colTickets.map((ticket) => (
+                        colTickets.map((ticket) => {
+                          const isLocked = isBlockedEquipmentStatus(ticket.status);
+                          return (
                           <div
                             key={ticket.id}
-                            draggable={canExecute}
-                            onDragStart={(e) => handleDragStart(e, ticket.id)}
+                            draggable={canExecute && !isLocked}
+                            onDragStart={(e) => handleDragStart(e, ticket)}
                             onClick={() => onSelectTicket(ticket)}
-                            className={`bg-white dark:bg-[#111827] rounded-xl border border-[#d8d9e0] dark:border-slate-700 hover:border-[#b01020] dark:hover:border-red-500 shadow-2xs hover:shadow-md transition-all cursor-pointer ${
+                            className={`bg-white dark:bg-[#111827] rounded-xl border hover:border-[#b01020] dark:hover:border-red-500 shadow-2xs hover:shadow-md transition-all cursor-pointer ${
+                              isLocked
+                                ? 'border-amber-300 dark:border-amber-800/80'
+                                : 'border-[#d8d9e0] dark:border-slate-700'
+                            } ${
                               compact ? 'p-2.5 space-y-1.5' : 'p-3.5 space-y-2'
                             }`}
                           >
@@ -427,10 +472,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               <span className="font-mono text-[11px] font-bold text-[#b01020] dark:text-red-400 truncate">
                                 {ticket.numeroOS}
                               </span>
-                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${getPriorityBadge(ticket.prioridade)}`}>
-                                {ticket.prioridade}
-                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {ticket.exigeArpt && (
+                                  <span
+                                    title="Exige Análise de Risco (ARPT)"
+                                    className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-800"
+                                  >
+                                    <ShieldAlert className="w-2.5 h-2.5" />
+                                    ARPT
+                                  </span>
+                                )}
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${getPriorityBadge(ticket.prioridade)}`}>
+                                  {ticket.prioridade}
+                                </span>
+                              </div>
                             </div>
+
+                            {isLocked && (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span>Bloqueada • Gestão</span>
+                              </div>
+                            )}
 
                             {!compact && (
                               <div className="flex flex-wrap gap-1">
@@ -461,22 +524,63 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               <span className="truncate">{ticket.ambiente.localNome}</span>
                             </div>
 
-                            {!compact && (
+                            {!compact && ticket.categoria === 'TRANSPORTE' && ticket.transporte?.origem && ticket.transporte?.destino ? (
+                              <p className="text-xs text-indigo-800 dark:text-indigo-300 font-medium line-clamp-2 leading-relaxed">
+                                {ticket.transporte.origem} → {ticket.transporte.destino}
+                                {ticket.transporte.descricao ? ` • ${ticket.transporte.descricao}` : ''}
+                              </p>
+                            ) : !compact ? (
                               <p className="text-xs text-[#374151] dark:text-slate-300 line-clamp-2 leading-relaxed">
                                 {ticket.descricao || (ticket.categoria === 'COLETA_RESIDUOS' ? 'Coleta de resíduos' : '')}
                               </p>
-                            )}
+                            ) : null}
 
-                            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                              <div className="flex items-center gap-1 text-[#4b5563] dark:text-slate-400 truncate">
-                                <Users className="w-3 h-3 shrink-0" />
-                                <span className="truncate">
-                                  {ticket.tecnicosDesignados.length > 0
-                                    ? ticket.tecnicosDesignados.length > 1
-                                      ? `${ticket.tecnicosDesignados[0].nome} +${ticket.tecnicosDesignados.length - 1}`
-                                      : ticket.tecnicosDesignados[0].nome
-                                    : 'Sem equipe'}
-                                </span>
+                            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                              <div className="flex items-center gap-1.5 text-[#4b5563] dark:text-slate-400 min-w-0">
+                                {ticket.tecnicosDesignados.length > 0 ? (
+                                  <div className="flex items-center -space-x-1.5 shrink-0">
+                                    {ticket.tecnicosDesignados.slice(0, 3).map((t) => {
+                                      const papelCode = t.papel === 'AUXILIAR' ? 'A' : 'E';
+                                      const papelLabel = t.papel === 'AUXILIAR' ? 'Auxiliar' : 'Executor';
+                                      return (
+                                        <div
+                                          key={t.uid}
+                                          title={`${t.nome} (${papelLabel})`}
+                                          className="relative w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111827] bg-[#004B8D] text-white text-[9px] font-black flex items-center justify-center overflow-hidden"
+                                        >
+                                          {t.avatarUrl ? (
+                                            <img
+                                              src={t.avatarUrl}
+                                              alt={t.nome}
+                                              className="w-full h-full object-cover"
+                                            />
+                                          ) : (
+                                            <span>{getInitials(t.nome)}</span>
+                                          )}
+                                          <span
+                                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full text-[6px] leading-none flex items-center justify-center font-black ring-1 ring-white dark:ring-[#111827] ${
+                                              papelCode === 'E'
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'bg-slate-600 text-white'
+                                            }`}
+                                          >
+                                            {papelCode}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                    {ticket.tecnicosDesignados.length > 3 && (
+                                      <div className="w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111827] bg-slate-200 dark:bg-slate-700 text-[#0f172a] dark:text-white text-[9px] font-bold flex items-center justify-center">
+                                        +{ticket.tecnicosDesignados.length - 3}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 truncate">
+                                    <Users className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">Sem equipe</span>
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 {ticket.fotosAvaria.length > 0 && (
@@ -497,7 +601,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                     {ticket.materiais.length}
                                   </span>
                                 )}
-                                {col.nextStatus && canExecute && !compact && (
+                                {col.nextStatus && canExecute && !isLocked && !compact && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -513,7 +617,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               </div>
                             </div>
                           </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -549,7 +654,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
                   >
                     <td className="py-3 px-4 font-mono font-bold text-[#b01020] dark:text-red-400 whitespace-nowrap">
-                      {t.numeroOS}
+                      <div className="flex items-center gap-1.5">
+                        <span>{t.numeroOS}</span>
+                        {t.exigeArpt && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-800">
+                            ARPT
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">{renderCategoryBadge(t.categoria)}</td>
                     <td className="py-3 px-4 font-semibold whitespace-nowrap">{t.ambiente.localNome}</td>
@@ -586,7 +698,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       {(t.totalHHT || 0).toFixed(2)}h
                     </td>
                     <td className="py-3 px-4 uppercase text-[11px] font-bold whitespace-nowrap">
-                      {t.status.replace('_', ' ')}
+                      {isBlockedEquipmentStatus(t.status) ? (
+                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                          <Lock className="w-3 h-3" />
+                          {t.status.replace(/_/g, ' ')}
+                        </span>
+                      ) : (
+                        t.status.replace(/_/g, ' ')
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <button

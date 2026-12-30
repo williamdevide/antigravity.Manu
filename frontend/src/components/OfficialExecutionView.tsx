@@ -17,15 +17,58 @@ import {
   AlertTriangle,
   X,
   AlertCircle,
+  Printer,
+  ShieldAlert,
+  Calendar,
+  Clock as ClockIcon,
+  BadgeCheck,
 } from 'lucide-react';
-import { StatusMaterial, Ticket } from '../types';
-import { MaintenanceService, DEFAULT_WASTE_TYPES } from '../services/maintenanceService';
+import {
+  StatusMaterial,
+  Ticket,
+  WasteCollectionSettings,
+  UrgencyTag,
+  Certification,
+  ArptData,
+} from '../types';
+import {
+  MaintenanceService,
+  DEFAULT_WASTE_TYPES,
+  DEFAULT_WASTE_COLLECTION_SETTINGS,
+  DEFAULT_URGENCY_TAGS,
+  DEFAULT_CERTIFICATIONS,
+} from '../services/maintenanceService';
 import { useAuth } from '../contexts/AuthContext';
 import { compressImageFile } from '../utils/imageCompress';
+import { printServiceOrderDocument } from '../utils/printOsAndArpt';
+import { ArptModal } from './ArptModal';
 
 interface OfficialExecutionViewProps {
   ticket: Ticket;
   onBack: (completedMessage?: string) => void;
+  wasteCollectionSettings?: WasteCollectionSettings;
+  urgencyTags?: UrgencyTag[];
+  certifications?: Certification[];
+}
+
+const DAY_LABELS: Record<string, string> = {
+  SEG: 'Seg',
+  TER: 'Ter',
+  QUA: 'Qua',
+  QUI: 'Qui',
+  SEX: 'Sex',
+  SAB: 'Sáb',
+  DOM: 'Dom',
+};
+
+function formatDateBr(dateStr?: string): string {
+  if (!dateStr) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  const dt = new Date(dateStr);
+  return Number.isNaN(dt.getTime()) ? dateStr : dt.toLocaleString('pt-BR');
 }
 
 function formatTimer(startIso: string, tick: number): string {
@@ -61,6 +104,9 @@ function getWasteMeta(nome: string): { corHex: string; perigoso: boolean } {
 export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
   ticket,
   onBack,
+  wasteCollectionSettings = DEFAULT_WASTE_COLLECTION_SETTINGS,
+  urgencyTags = DEFAULT_URGENCY_TAGS,
+  certifications = DEFAULT_CERTIFICATIONS,
 }) => {
   const { currentUser } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -72,6 +118,8 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [arptOpen, setArptOpen] = useState(false);
+  const [arptLocalSaved, setArptLocalSaved] = useState<ArptData | null>(ticket.arptDados || null);
 
   // Bloco opcional de materiais (colapsável para zero atrito)
   const [showMaterials, setShowMaterials] = useState((ticket.materiais || []).length > 0);
@@ -79,20 +127,53 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
   const [matQtd, setMatQtd] = useState(1);
   const [matStatus, setMatStatus] = useState<StatusMaterial>('UTILIZADO');
 
+  const isEquipmentBlocked =
+    ticket.categoria === 'EQUIPAMENTO' &&
+    (ticket.status === 'aguardando_autorizacao' || ticket.status === 'em_cotacao_terceiro');
   const isRunning = ticket.status === 'em_execucao';
   const activeStart = ticket.execucao?.emAndamentoDesde || ticket.execucao?.dataInicio;
   const canStart =
-    ticket.status === 'novo' ||
-    ticket.status === 'planejado' ||
-    ticket.status === 'aguardando_material';
+    !isEquipmentBlocked &&
+    (ticket.status === 'novo' ||
+      ticket.status === 'planejado' ||
+      ticket.status === 'aguardando_material');
   const canReopen =
-    ticket.status === 'aguardando_aprovacao' ||
-    ticket.status === 'reprovado' ||
-    ticket.status === 'aguardando_material';
+    !isEquipmentBlocked &&
+    (ticket.status === 'aguardando_aprovacao' ||
+      ticket.status === 'reprovado' ||
+      ticket.status === 'aguardando_material');
+
+  // Papel do usuário logado na O.S.
+  const myAssignment = currentUser
+    ? ticket.tecnicosDesignados.find((t) => t.uid === currentUser.uid)
+    : undefined;
+  const myPapel = myAssignment?.papel || (myAssignment ? 'EXECUTOR' : undefined);
+
+  // NRs / ARPT exigidas pelas etiquetas
+  const matchedTags = urgencyTags.filter((tag) =>
+    (ticket.etiquetas || []).some(
+      (sel) =>
+        sel.toLowerCase() === tag.nome.toLowerCase() ||
+        sel.toLowerCase() === tag.id.toLowerCase() ||
+        sel.toLowerCase() === tag.slug.toLowerCase(),
+    ),
+  );
+  const reqCertIds = new Set<string>();
+  matchedTags.forEach((t) => (t.requiredCertificationIds || []).forEach((id) => reqCertIds.add(id)));
+  const requiredNrs = Array.from(reqCertIds).map((id) => {
+    const cert = certifications.find((c) => c.id === id);
+    return cert ? cert.codigo : id;
+  });
+  const requiresArpt = Boolean(
+    ticket.exigeArpt ||
+      matchedTags.some((t) => t.exigeArpt) ||
+      Array.from(reqCertIds).some((id) => certifications.find((c) => c.id === id)?.exigeArpt),
+  );
 
   useEffect(() => {
     setRelato(ticket.execucao?.relatoTecnico || '');
     setFotos(ticket.execucao?.fotosConclusao || []);
+    setArptLocalSaved(ticket.arptDados || null);
   }, [ticket.id]);
 
   useEffect(() => {
@@ -223,36 +304,96 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
       ? Wrench
       : ticket.categoria === 'UNIDADE_MOVEL'
       ? Truck
+      : ticket.categoria === 'TRANSPORTE'
+      ? Package
       : ticket.categoria === 'COLETA_RESIDUOS'
       ? Recycle
       : Building2;
 
-  const categoryLabel = isWaste ? 'Coleta Resíduos' : ticket.categoria.replace('_', ' ');
+  const isTransporte = ticket.categoria === 'TRANSPORTE';
+  const isUnidadeMovel = ticket.categoria === 'UNIDADE_MOVEL';
+  const categoryLabel = isWaste
+    ? 'Coleta Resíduos'
+    : isTransporte
+    ? 'Transporte'
+    : isUnidadeMovel
+    ? 'Unid. Móvel'
+    : ticket.categoria.replace('_', ' ');
   const residuos = ticket.residuosTipos || [];
   const quickRelatos = isWaste ? WASTE_QUICK_RELATOS : QUICK_RELATOS;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-10">
       {/* Cabeçalho direto com retorno */}
-      <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs sticky top-16 z-10">
-        <button
-          type="button"
-          onClick={() => onBack()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer min-h-[40px]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Voltar</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#111827] border border-[#d8d9e0] dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs sticky top-16 z-10">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onBack()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer min-h-[40px]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Voltar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              printServiceOrderDocument(ticket, {
+                urgencyTags,
+                wasteConfig: wasteCollectionSettings,
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer min-h-[40px]"
+            title="Imprimir Ordem de Serviço"
+          >
+            <Printer className="w-4 h-4 text-[#004B8D] dark:text-sky-400" />
+            <span className="hidden sm:inline">Imprimir</span>
+          </button>
+          {requiresArpt && (
+            <button
+              type="button"
+              onClick={() => setArptOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-extrabold cursor-pointer min-h-[40px]"
+              title="Abrir / preencher ARPT"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>ARPT</span>
+            </button>
+          )}
+        </div>
 
         <div className="text-right min-w-0">
-          <div className="font-mono text-xs sm:text-sm font-black text-[#b01020] dark:text-red-400 truncate">
-            {ticket.numeroOS}
+          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+            {myPapel && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  myPapel === 'EXECUTOR'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800'
+                    : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <BadgeCheck className="w-3 h-3" />
+                {myPapel === 'EXECUTOR' ? 'Executor' : 'Auxiliar'}
+              </span>
+            )}
+            <div className="font-mono text-xs sm:text-sm font-black text-[#b01020] dark:text-red-400 truncate">
+              {ticket.numeroOS}
+            </div>
           </div>
           <div className="text-[10px] font-bold uppercase text-[#4b5563] dark:text-slate-400">
-            {ticket.status.replace('_', ' ')} • {ticket.prioridade}
+            {ticket.status.replace(/_/g, ' ')} • {ticket.prioridade}
           </div>
         </div>
       </div>
+
+      {isEquipmentBlocked && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <span>
+            O.S. de Equipamento aguardando autorização da Gestão responsável. A execução está bloqueada até a liberação.
+          </span>
+        </div>
+      )}
 
       {erro && (
         <div
@@ -319,6 +460,77 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
                   </span>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {isWaste && (
+          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+            <ClockIcon className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <span>
+              <strong>Janela de coleta:</strong>{' '}
+              {(wasteCollectionSettings.diasSemana || []).map((d) => DAY_LABELS[d.toUpperCase()] || d).join(', ')} •{' '}
+              <span className="font-mono font-bold">
+                {wasteCollectionSettings.horarioInicio}–{wasteCollectionSettings.horarioFim}
+              </span>
+            </span>
+          </div>
+        )}
+
+        {isTransporte && ticket.transporte && (
+          <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-xs">
+            <div className="font-extrabold uppercase text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5" />
+              <span>Dados do Transporte ({ticket.transporte.tipoCarga || 'CARGA'})</span>
+            </div>
+            <div>
+              <strong>Carga:</strong> {ticket.transporte.descricao || '—'}
+              {ticket.transporte.patrimonio ? ` (Patrimônio: ${ticket.transporte.patrimonio})` : ''}
+            </div>
+            <div>
+              <strong>Trajeto:</strong> {ticket.transporte.origem || '—'} → {ticket.transporte.destino || '—'}
+            </div>
+            {ticket.transporte.dataHora && (
+              <div className="flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <strong>Previsão de carga:</strong> {formatDateBr(ticket.transporte.dataHora)}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isUnidadeMovel && ticket.unidadeMovel && (ticket.unidadeMovel.local || ticket.unidadeMovel.dataChegada || ticket.unidadeMovel.dataInstalacao || ticket.unidadeMovel.dataDesinstalacao || ticket.unidadeMovel.dataSaida) && (
+          <div className="p-3.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 space-y-1 text-xs">
+            <div className="font-extrabold uppercase text-[#004B8D] dark:text-sky-300 flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5" />
+              <span>Cronograma Unidade Móvel ({ticket.finalidade})</span>
+            </div>
+            {ticket.unidadeMovel.local && (
+              <div>
+                <strong>Local:</strong> {ticket.unidadeMovel.local}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {ticket.unidadeMovel.dataChegada && (
+                <span>
+                  <strong>Chegada:</strong> {formatDateBr(ticket.unidadeMovel.dataChegada)}
+                </span>
+              )}
+              {ticket.unidadeMovel.dataInstalacao && (
+                <span>
+                  <strong>Instalação:</strong> {formatDateBr(ticket.unidadeMovel.dataInstalacao)}
+                </span>
+              )}
+              {ticket.unidadeMovel.dataDesinstalacao && (
+                <span>
+                  <strong>Desinstalação:</strong> {formatDateBr(ticket.unidadeMovel.dataDesinstalacao)}
+                </span>
+              )}
+              {ticket.unidadeMovel.dataSaida && (
+                <span>
+                  <strong>Saída:</strong> {formatDateBr(ticket.unidadeMovel.dataSaida)}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -659,6 +871,15 @@ export const OfficialExecutionView: React.FC<OfficialExecutionViewProps> = ({
           )}
         </section>
       )}
+
+      {/* Modal ARPT */}
+      <ArptModal
+        ticket={{ ...ticket, arptDados: arptLocalSaved || ticket.arptDados }}
+        isOpen={arptOpen}
+        onClose={() => setArptOpen(false)}
+        requiredNrs={requiredNrs}
+        onSaved={(arpt) => setArptLocalSaved(arpt)}
+      />
 
       {/* Lightbox */}
       {lightboxUrl && (

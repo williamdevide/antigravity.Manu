@@ -11,11 +11,15 @@ export type AppSection =
   | 'tabela'
   | 'minhas_os'
   | 'conferencia'
+  | 'bi_central'
   | 'indicadores'
+  | 'calendario'
   | 'limpeza_painel'
   | 'limpeza_dash'
   | 'residuos_dash'
   | 'residuos_tipos'
+  | 'residuos_config'
+  | 'certificacoes'
   | 'qrcodes'
   | 'ambientes'
   | 'etiquetas'
@@ -51,20 +55,46 @@ export interface CleaningLog {
   observacao?: string;
 }
 
-export type OsCategory = 'PREDIAL' | 'EQUIPAMENTO' | 'UNIDADE_MOVEL' | 'COLETA_RESIDUOS';
+export type OsCategory =
+  | 'PREDIAL'
+  | 'EQUIPAMENTO'
+  | 'UNIDADE_MOVEL'
+  | 'TRANSPORTE'
+  | 'COLETA_RESIDUOS';
 
 export type TicketStatus =
   | 'novo'
+  | 'aguardando_autorizacao'
+  | 'em_cotacao_terceiro'
   | 'planejado'
   | 'em_execucao'
   | 'aguardando_material'
   | 'aguardando_aprovacao'
   | 'finalizado'
-  | 'reprovado';
+  | 'reprovado'
+  | 'cancelado';
+
+export type AssigneeRole = 'EXECUTOR' | 'AUXILIAR';
+
+export type EquipmentAuthStatus =
+  | 'NAO_APLICAVEL'
+  | 'PENDENTE'
+  | 'EM_COTACAO'
+  | 'APROVADO_INTERNO'
+  | 'APROVADO_TERCEIRO'
+  | 'RECUSADO';
 
 export type TipoAtendimento = 'INTERNO' | 'EXTERNO';
 
-export type FinalidadeServico = 'PREDITIVA' | 'PREVENTIVA' | 'CORRETIVA' | 'MELHORIA' | 'COLETA';
+export type FinalidadeServico =
+  | 'PREDITIVA'
+  | 'PREVENTIVA'
+  | 'CORRETIVA'
+  | 'MELHORIA'
+  | 'COLETA'
+  | 'INSTALACAO'
+  | 'DESINSTALACAO'
+  | 'TRANSPORTE';
 
 export type Prioridade = 'BAIXA' | 'MEDIA' | 'ALTA' | 'URGENTE' | 'EMERGENCIA';
 
@@ -74,6 +104,68 @@ export type StatusMaterial =
   | 'COMPRADO'
   | 'DISPONIVEL_ESTOQUE'
   | 'UTILIZADO';
+
+export interface Certification {
+  id: string;
+  codigo: string;
+  nome: string;
+  descricao?: string;
+  exigeArpt: boolean;
+  ativo: boolean;
+  criadoEm?: string;
+}
+
+export interface UserCertification {
+  id?: string;
+  profileId?: string;
+  certificationId: string;
+  certificationCodigo?: string;
+  certificationNome?: string;
+  exigeArpt?: boolean;
+  validade?: string | null;
+  numeroRegistro?: string | null;
+}
+
+export interface WasteCollectionSettings {
+  id: number;
+  diasSemana: string[];
+  horarioInicio: string;
+  horarioFim: string;
+  janelasExtras?: string;
+  observacoes?: string;
+  updatedAt?: string;
+}
+
+export interface ServiceOrderQuote {
+  id: string;
+  serviceOrderId: string;
+  fornecedor: string;
+  cnpj?: string;
+  valor: number;
+  prazoExecucao?: string;
+  observacoes?: string;
+  selecionada: boolean;
+  createdBy?: string;
+  criadoEm?: string;
+}
+
+export interface ArptData {
+  responsavelNome?: string;
+  dataEmissao?: string;
+  nrsAplicaveis: string[];
+  etapasTarefa: string;
+  riscosIdentificados: string[];
+  episObrigatorios: string[];
+  medidasPreventivas: string[];
+  bloqueiosEnergia?: string;
+  observacoes?: string;
+  assinaturas?: {
+    executor?: string;
+    supervisor?: string;
+    sst?: string;
+  };
+  atualizadoEm?: string;
+}
 
 export interface UserProfile {
   uid: string;
@@ -85,6 +177,9 @@ export interface UserProfile {
   setor?: string;
   especialidade?: string;
   avatarUrl?: string;
+  podeAprovarEquipamento?: boolean;
+  supervisorReserva?: boolean;
+  certifications?: UserCertification[];
   ativo?: boolean;
 }
 
@@ -110,6 +205,8 @@ export interface UrgencyTag {
   corHex: string;
   nivel: number;
   slaHoras?: number | null;
+  exigeArpt?: boolean;
+  requiredCertificationIds?: string[];
   ativo?: boolean;
 }
 
@@ -215,6 +312,8 @@ export interface Ticket {
   // Triagem / Planejamento do Supervisor
   planejamento?: {
     dataPlanejada?: string;
+    planejadoHoraInicio?: string;
+    planejadoHoraFim?: string;
     tempoEstimadoHoras?: number;
     atribuidoPor?: string;
     triadoEm?: string;
@@ -225,7 +324,47 @@ export interface Ticket {
     uid: string;
     nome: string;
     nif?: string;
+    papel?: AssigneeRole;
+    avatarUrl?: string;
   }>;
+
+  // Governança de Autorização (Equipamentos / Terceiros / Cotações)
+  autorizacao?: {
+    status: EquipmentAuthStatus;
+    autorizadoPor?: string;
+    autorizadoPorNome?: string;
+    autorizadoEm?: string;
+    observacoes?: string;
+    terceiroEmpresa?: string;
+    terceiroSapProcesso?: string;
+    terceiroValorFinal?: number;
+    terceiroPeriodoInicio?: string;
+    terceiroPeriodoFim?: string;
+    quotes?: ServiceOrderQuote[];
+  };
+
+  // Cronograma de Unidade Móvel
+  unidadeMovel?: {
+    local?: string;
+    dataChegada?: string;
+    dataInstalacao?: string;
+    dataDesinstalacao?: string;
+    dataSaida?: string;
+  };
+
+  // Dados de Transporte (Material / Equipamento)
+  transporte?: {
+    tipoCarga?: 'MATERIAL' | 'EQUIPAMENTO';
+    descricao?: string;
+    patrimonio?: string;
+    origem?: string;
+    destino?: string;
+    dataHora?: string;
+  };
+
+  // SST / Análise de Risco (ARPT)
+  exigeArpt?: boolean;
+  arptDados?: ArptData | null;
 
   // Materiais e insumos
   materiais: MaterialItem[];

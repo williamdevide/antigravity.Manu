@@ -1,5 +1,5 @@
 // SIG-Manut Service Worker — PWA + Web Push em segundo plano
-const CACHE_NAME = 'sig-manut-v3';
+const CACHE_NAME = 'sig-manut-v4';
 const STATIC_ASSETS = ['/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-72.png'];
 
 self.addEventListener('install', (event) => {
@@ -73,7 +73,7 @@ self.addEventListener('push', (event) => {
     renotify: true,
     silent: false,
     requireInteraction: true,
-    vibrate: [250, 100, 250, 100, 350],
+    vibrate: [300, 120, 300, 120, 450],
     timestamp: payload.timestamp || Date.now(),
     data: { url: payload.url || '/', ticketId: payload.ticketId || null },
   };

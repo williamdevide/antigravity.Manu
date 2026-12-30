@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Table,
+  Calendar,
   Smartphone,
   BarChart3,
   FileCheck2,
@@ -9,6 +10,8 @@ import {
   QrCode,
   Building2,
   Tags,
+  Award,
+  CalendarClock,
   Users,
   ShieldCheck,
   Settings,
@@ -48,6 +51,7 @@ interface SidebarProps {
     limpezasAtivas: number;
     residuosAbertos?: number;
     wasteTypes?: number;
+    certifications?: number;
   };
 }
 
@@ -89,6 +93,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isAdmin,
     isLimpeza,
     isAuxiliar,
+    isBackupSupervisor,
+    canApproveEquipment,
     canViewAnalytics,
     canManageDemoData,
     signOut,
@@ -150,6 +156,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           show: !isLimpeza,
         },
         {
+          id: 'calendario',
+          section: 'calendario',
+          label: 'Agenda / Calendário CRM',
+          Icon: Calendar,
+          show: !isLimpeza,
+        },
+        {
           id: 'abrir_os',
           label: 'Abrir Nova O.S.',
           Icon: PlusCircle,
@@ -174,13 +187,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badge: counts.limpezasAtivas,
           show: isLimpeza || isAdmin,
         },
-        {
-          id: 'limpeza_dash',
-          section: 'limpeza_dash',
-          label: 'Painel de Limpezas',
-          Icon: BarChart3,
-          show: canViewAnalytics,
-        },
       ],
     },
     {
@@ -197,18 +203,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           show: canViewAnalytics,
         },
         {
-          id: 'indicadores',
-          section: 'indicadores',
-          label: 'Indicadores & HHT',
+          id: 'bi_central',
+          section: 'bi_central',
+          label: 'Central de BI',
           Icon: BarChart3,
-          show: canViewAnalytics,
-        },
-        {
-          id: 'residuos_dash',
-          section: 'residuos_dash',
-          label: 'Painel de Resíduos',
-          Icon: Recycle,
-          badge: counts.residuosAbertos,
           show: canViewAnalytics,
         },
       ],
@@ -244,9 +242,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           id: 'etiquetas',
           section: 'etiquetas',
-          label: 'Grau de Necessidade',
+          label: 'Etiquetas de Classificação',
           Icon: Tags,
           badge: counts.tags,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'certificacoes',
+          section: 'certificacoes',
+          label: 'NRs & Certificados',
+          Icon: Award,
+          badge: counts.certifications,
           show: canViewAnalytics,
         },
         {
@@ -255,6 +261,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: 'Tipos de Resíduos',
           Icon: Recycle,
           badge: counts.wasteTypes,
+          show: canViewAnalytics,
+        },
+        {
+          id: 'residuos_config',
+          section: 'residuos_config',
+          label: 'Config. Coleta de Resíduos',
+          Icon: CalendarClock,
           show: canViewAnalytics,
         },
         {
@@ -307,6 +320,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const currentRoleDef = roleDefinitions.find((r) => r.code === currentRole);
+  const userInitials = (currentUser?.nome || 'U')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
 
   return (
     <>
@@ -328,7 +347,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Cabeçalho com Logo Mamute + SIG-Manut */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-[#d8d9e0] dark:border-slate-800 shrink-0">
-          <MamutLogo size="sm" showText showSubtitle version="v3.2" />
+          <MamutLogo size="sm" showText showSubtitle version="v4.0" />
           <button
             type="button"
             onClick={onCloseMobile}
@@ -479,16 +498,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
 
           <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#d8d9e0] dark:border-slate-700/70">
-            <div className="text-xs font-bold truncate">{currentUser?.nome || 'Usuário'}</div>
-            <div className="text-[11px] text-[#4b5563] dark:text-slate-400 flex items-center justify-between mt-0.5 gap-1">
-              <span
-                className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full text-white truncate"
-                style={{ backgroundColor: currentRoleDef?.corHex || '#475569' }}
-              >
-                {currentRoleDef?.displayName || currentRole}
-              </span>
-              <span className="font-mono shrink-0">NIF {currentUser?.nif || '-'}</span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {currentUser?.avatarUrl ? (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.nome || 'Avatar do usuário'}
+                  className="w-8 h-8 rounded-full object-cover border border-[#d8d9e0] dark:border-slate-600 shrink-0"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black text-white shrink-0"
+                  style={{ backgroundColor: currentRoleDef?.corHex || '#475569' }}
+                >
+                  {userInitials}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold truncate">{currentUser?.nome || 'Usuário'}</div>
+                <div className="text-[11px] text-[#4b5563] dark:text-slate-400 flex items-center justify-between mt-0.5 gap-1">
+                  <span
+                    className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full text-white truncate"
+                    style={{ backgroundColor: currentRoleDef?.corHex || '#475569' }}
+                  >
+                    {currentRoleDef?.displayName || currentRole}
+                  </span>
+                  <span className="font-mono shrink-0 text-[10px]">NIF {currentUser?.nif || '-'}</span>
+                </div>
+              </div>
             </div>
+            {(isBackupSupervisor || (canApproveEquipment && !isAdmin)) && (
+              <div className="flex flex-wrap gap-1 mt-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70">
+                {isBackupSupervisor && (
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                    Sup. Reserva
+                  </span>
+                )}
+                {canApproveEquipment && !isAdmin && (
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                    Aprov. Equip.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <button

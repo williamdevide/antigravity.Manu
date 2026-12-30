@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
+import { MaintenanceService } from '../services/maintenanceService';
 import type { InAppNotification, UserProfile } from '../types';
 import { triggerIncomingAlert } from '../utils/notificationAlert';
+
+const ALERT_VIBRATION_PATTERN = [300, 120, 300, 120, 450];
+const FLASH_DURATION_MS = 8000;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -12,6 +16,16 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function safeVibrate(pattern: number[] = ALERT_VIBRATION_PATTERN) {
+  try {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignora
+  }
 }
 
 export function usePushNotifications(
@@ -28,20 +42,73 @@ export function usePushNotifications(
     supported ? Notification.permission : 'denied',
   );
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [deviceRegisteredInDb, setDeviceRegisteredInDb] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [isFlashingAlert, setIsFlashingAlert] = useState(false);
   const [liveToast, setLiveToast] = useState<{ title: string; body: string } | null>(null);
+
   const seenNotifIds = useRef<Set<string>>(new Set());
-  const initializedRef = useRef(false);
+  const hasLoadedInitialRef = useRef(false);
+  const flashTimerRef = useRef<number | null>(null);
+  const lastUserIdRef = useRef<string | null>(null);
+
+  const fireVisualAndTactileAlert = useCallback((title: string, body: string) => {
+    triggerIncomingAlert(title);
+    safeVibrate(ALERT_VIBRATION_PATTERN);
+    setLiveToast({ title, body });
+    setIsFlashingAlert(true);
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    flashTimerRef.current = window.setTimeout(() => {
+      setIsFlashingAlert(false);
+      flashTimerRef.current = null;
+    }, FLASH_DURATION_MS);
+  }, []);
+
+  const checkDeviceRegisteredInDb = useCallback(
+    async (user: UserProfile | null) => {
+      if (!user || !supported || !isSupabaseConfigured || !supabase) {
+        setDeviceRegisteredInDb(false);
+        return false;
+      }
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub?.endpoint) {
+          setIsSubscribed(false);
+          setDeviceRegisteredInDb(false);
+          return false;
+        }
+        setIsSubscribed(true);
+        const { data, error } = await supabase
+          .from('push_subscriptions')
+          .select('id, ativo')
+          .eq('endpoint', sub.endpoint)
+          .eq('profile_id', user.uid)
+          .eq('ativo', true)
+          .maybeSingle();
+
+        const registered = !error && Boolean(data?.id);
+        setDeviceRegisteredInDb(registered);
+        return registered;
+      } catch {
+        setDeviceRegisteredInDb(false);
+        return false;
+      }
+    },
+    [supported],
+  );
 
   const syncSubscriptionToDb = useCallback(
     async (sub: PushSubscription, user: UserProfile) => {
-      if (!isSupabaseConfigured || !supabase) return;
+      if (!isSupabaseConfigured || !supabase) return false;
       const json = sub.toJSON();
       const p256dh = json.keys?.p256dh || '';
       const auth = json.keys?.auth || '';
-      if (!sub.endpoint || !p256dh || !auth) return;
+      if (!sub.endpoint || !p256dh || !auth) return false;
 
-      await supabase.from('push_subscriptions').upsert(
+      const { error } = await supabase.from('push_subscriptions').upsert(
         {
           profile_id: user.uid,
           role: user.role,
@@ -54,7 +121,14 @@ export function usePushNotifications(
         },
         { onConflict: 'endpoint' },
       );
+      if (error) {
+        console.info('[SIG-Manut Push] Falha ao gravar push_subscriptions:', error.message);
+        setDeviceRegisteredInDb(false);
+        return false;
+      }
       setIsSubscribed(true);
+      setDeviceRegisteredInDb(true);
+      return true;
     },
     [],
   );
@@ -69,7 +143,10 @@ export function usePushNotifications(
           perm = await Notification.requestPermission();
         }
         setPermission(perm);
-        if (perm !== 'granted') return false;
+        if (perm !== 'granted') {
+          setDeviceRegisteredInDb(false);
+          return false;
+        }
 
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
@@ -78,6 +155,7 @@ export function usePushNotifications(
           const { data: pubKey, error } = await supabase.rpc('get_vapid_public_key');
           if (error || !pubKey) {
             console.info('[SIG-Manut Push] Chave VAPID ainda não configurada.');
+            setDeviceRegisteredInDb(false);
             return false;
           }
           sub = await reg.pushManager.subscribe({
@@ -86,51 +164,104 @@ export function usePushNotifications(
           });
         }
 
-        await syncSubscriptionToDb(sub, user);
-        return true;
+        const ok = await syncSubscriptionToDb(sub, user);
+        if (!ok) {
+          await checkDeviceRegisteredInDb(user);
+        }
+        return ok;
       } catch (err) {
         console.info('[SIG-Manut Push] Falha ao ativar notificações:', err);
+        setDeviceRegisteredInDb(false);
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [supported, syncSubscriptionToDb],
+    [supported, syncSubscriptionToDb, checkDeviceRegisteredInDb],
   );
 
-  // Sincroniza silenciosamente se o usuário já concedeu permissão antes
+  // Limpa timer de flash ao desmontar
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Reseta rastreadores ao trocar de usuário
+  useEffect(() => {
+    const uid = currentUser?.uid || null;
+    if (lastUserIdRef.current !== uid) {
+      lastUserIdRef.current = uid;
+      seenNotifIds.current.clear();
+      hasLoadedInitialRef.current = false;
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+      queueMicrotask(() => {
+        setIsFlashingAlert(false);
+        if (!uid) {
+          setDeviceRegisteredInDb(false);
+        }
+      });
+    }
+  }, [currentUser?.uid]);
+
+  // Garante que mesmo se notifications iniciar vazio ([]), hasLoadedInitialRef é marcado após 1.5s
+  useEffect(() => {
+    if (!currentUser || hasLoadedInitialRef.current) return;
+    if (notifications.length > 0) return;
+
+    const timer = window.setTimeout(() => {
+      if (!hasLoadedInitialRef.current) {
+        hasLoadedInitialRef.current = true;
+      }
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [currentUser, notifications.length]);
+
+  // Sincroniza silenciosamente se o usuário já concedeu permissão antes e valida status no banco
   useEffect(() => {
     if (!currentUser || !supported) return;
-    if (Notification.permission === 'granted') {
-      registerAndSubscribe(currentUser, false);
+    const permNow = Notification.permission;
+    queueMicrotask(() => setPermission(permNow));
+    if (permNow === 'granted') {
+      registerAndSubscribe(currentUser, false).then(() => {
+        checkDeviceRegisteredInDb(currentUser);
+      });
+    } else {
+      checkDeviceRegisteredInDb(currentUser);
     }
-  }, [currentUser?.uid, currentUser?.role, supported, registerAndSubscribe]);
+  }, [currentUser, supported, registerAndSubscribe, checkDeviceRegisteredInDb]);
 
-  // Recebe mensagens do Service Worker quando um push chega com a aba aberta
+  // Recebe mensagens do Service Worker quando um push chega (inclusive com a aba visível)
   useEffect(() => {
     if (!supported) return;
     const onSwMessage = (event: MessageEvent) => {
       if (event.data?.type === 'SIGMANUT_PUSH_RECEIVED') {
         const p = event.data.payload || {};
-        triggerIncomingAlert(p.title);
-        setLiveToast({
-          title: p.title || 'Nova notificação',
-          body: p.body || 'Atualização recebida no SIG-Manut.',
-        });
+        fireVisualAndTactileAlert(
+          p.title || 'Nova notificação',
+          p.body || 'Atualização recebida no SIG-Manut.',
+        );
       }
     };
     navigator.serviceWorker.addEventListener('message', onSwMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
-  }, [supported]);
+  }, [supported, fireVisualAndTactileAlert]);
 
-  // Observa novas notificações in-app em tempo real para tocar som + exibir toast + OS alert fallback
+  // Observa novas notificações in-app em tempo real (funciona mesmo quando lista inicial era [])
   useEffect(() => {
     if (!currentUser) return;
 
-    // Primeira carga: apenas marca os IDs existentes para não apitar tudo ao abrir o app
-    if (!initializedRef.current) {
-      notifications.forEach((n) => seenNotifIds.current.add(n.id));
-      if (notifications.length > 0) initializedRef.current = true;
+    if (!hasLoadedInitialRef.current) {
+      if (notifications.length > 0) {
+        notifications.forEach((n) => seenNotifIds.current.add(n.id));
+        hasLoadedInitialRef.current = true;
+      }
       return;
     }
 
@@ -140,15 +271,18 @@ export function usePushNotifications(
         !n.lida &&
         (n.targetRole === 'todos' ||
           n.targetRole === currentUser.role ||
-          currentUser.role === 'admin'),
+          currentUser.role === 'admin' ||
+          (currentUser.role === 'gestao' &&
+            Boolean(currentUser.supervisorReserva) &&
+            n.targetRole === 'supervisor')),
     );
 
     notifications.forEach((n) => seenNotifIds.current.add(n.id));
 
     if (fresh.length > 0) {
       const latest = fresh[0];
-      triggerIncomingAlert(latest.titulo);
-      setLiveToast({ title: latest.titulo, body: latest.mensagem });
+      // Dispara som + vibração + flash + toast mesmo com a aba visível
+      fireVisualAndTactileAlert(latest.titulo, latest.mensagem);
 
       if (supported && Notification.permission === 'granted' && document.hidden) {
         navigator.serviceWorker.ready
@@ -160,32 +294,34 @@ export function usePushNotifications(
               tag: `inapp-${latest.id}`,
               renotify: true,
               silent: false,
-              vibrate: [250, 100, 250],
+              requireInteraction: true,
+              vibrate: ALERT_VIBRATION_PATTERN,
             } as NotificationOptions),
           )
           .catch(() => {});
       }
     }
-  }, [notifications, currentUser, supported]);
+  }, [notifications, currentUser, supported, fireVisualAndTactileAlert]);
 
-  // Auto-oculta toast após 6 segundos
+  // Auto-oculta toast após 8 segundos (sincronizado com flash)
   useEffect(() => {
     if (!liveToast) return;
-    const t = window.setTimeout(() => setLiveToast(null), 6000);
+    const t = window.setTimeout(() => setLiveToast(null), FLASH_DURATION_MS);
     return () => window.clearTimeout(t);
   }, [liveToast]);
 
   const enablePush = useCallback(async () => {
     if (!currentUser) return false;
-    return registerAndSubscribe(currentUser, true);
-  }, [currentUser, registerAndSubscribe]);
+    const ok = await registerAndSubscribe(currentUser, true);
+    await checkDeviceRegisteredInDb(currentUser);
+    return ok;
+  }, [currentUser, registerAndSubscribe, checkDeviceRegisteredInDb]);
 
   const sendLocalTestNotification = useCallback(async () => {
-    triggerIncomingAlert('Teste de Alerta • SIG-Manut');
-    setLiveToast({
-      title: 'Teste de Alerta SIG-Manut',
-      body: 'Som, vibração e alerta visual funcionando neste aparelho!',
-    });
+    fireVisualAndTactileAlert(
+      'Teste de Alerta SIG-Manut',
+      'Som, vibração e alerta visual funcionando neste aparelho!',
+    );
     if (supported && Notification.permission === 'granted') {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification('SIG-Manut — Teste de Notificação', {
@@ -195,19 +331,44 @@ export function usePushNotifications(
         tag: 'sig-manut-test',
         renotify: true,
         silent: false,
-        vibrate: [250, 100, 250, 100, 350],
+        requireInteraction: true,
+        vibrate: ALERT_VIBRATION_PATTERN,
       } as NotificationOptions);
     }
-  }, [supported]);
+  }, [supported, fireVisualAndTactileAlert]);
+
+  const sendServerTestPush = useCallback(async () => {
+    if (!currentUser) {
+      return {
+        ok: false,
+        sent: 0,
+        failed: 0,
+        totalTargets: 0,
+        message: 'Nenhum usuário autenticado.',
+      };
+    }
+    const result = await MaintenanceService.sendServerTestPush(currentUser.uid);
+    if (result.ok && result.sent > 0) {
+      fireVisualAndTactileAlert(
+        'Push do Servidor Enviado!',
+        result.message || 'Notificação real despachada para este aparelho.',
+      );
+    }
+    return result;
+  }, [currentUser, fireVisualAndTactileAlert]);
 
   return {
     supported,
     permission,
     isSubscribed,
+    deviceRegisteredInDb,
     busy,
+    isFlashingAlert,
     liveToast,
     clearToast: () => setLiveToast(null),
     enablePush,
     sendLocalTestNotification,
+    sendServerTestPush,
+    checkDeviceRegisteredInDb: () => checkDeviceRegisteredInDb(currentUser),
   };
 }

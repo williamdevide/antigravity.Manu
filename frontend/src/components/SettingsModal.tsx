@@ -11,15 +11,26 @@ import {
   Clock,
   RefreshCw,
   Database,
+  Smartphone,
 } from 'lucide-react';
 import { MaintenanceService } from '../services/maintenanceService';
 import { EmailDispatchLog, NotificationSettings } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 
+interface ServerPushResult {
+  ok: boolean;
+  sent: number;
+  failed: number;
+  totalTargets: number;
+  message?: string;
+}
+
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenDemoAction?: (mode: 'reset' | 'seed') => void;
+  pushDeviceRegistered?: boolean;
+  onSendServerTestPush?: () => Promise<ServerPushResult>;
   pushState?: {
     supported: boolean;
     permission: NotificationPermission;
@@ -34,6 +45,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   onOpenDemoAction,
+  pushDeviceRegistered,
+  onSendServerTestPush,
   pushState,
 }) => {
   const { currentUser, canManageDemoData } = useAuth();
@@ -44,6 +57,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [testResult, setTestResult] = useState<{ status: string; message: string } | null>(null);
+  const [testingServerPush, setTestingServerPush] = useState(false);
+  const [serverPushResult, setServerPushResult] = useState<ServerPushResult | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const loadData = async () => {
@@ -63,6 +78,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setTestResult(null);
+      setServerPushResult(null);
       loadData();
     }
   }, [isOpen]);
@@ -107,6 +123,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleSendServerTestPush = async () => {
+    if (!onSendServerTestPush) return;
+    setTestingServerPush(true);
+    setServerPushResult(null);
+    try {
+      const res = await onSendServerTestPush();
+      setServerPushResult(res);
+    } catch (err) {
+      setServerPushResult({
+        ok: false,
+        sent: 0,
+        failed: 1,
+        totalTargets: 0,
+        message: err instanceof Error ? err.message : 'Erro ao enviar push pelo servidor.',
+      });
+    } finally {
+      setTestingServerPush(false);
+    }
+  };
+
+  const isDeviceRegistered = Boolean(pushDeviceRegistered);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-[#d8d9e0] dark:border-slate-800 overflow-hidden my-4">
@@ -143,30 +181,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                    pushState.isSubscribed
+                    isDeviceRegistered
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                       : pushState.permission === 'denied'
                       ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                   }`}
                 >
-                  {pushState.isSubscribed
-                    ? 'Ativo neste aparelho'
+                  {isDeviceRegistered
+                    ? 'Registrado no servidor'
                     : pushState.permission === 'denied'
                     ? 'Bloqueado'
-                    : 'Não ativado'}
+                    : 'Não inscrito'}
                 </span>
               </div>
 
+              {/* Status explícito em push_subscriptions */}
+              <div
+                className={`p-2.5 rounded-xl text-xs font-semibold border ${
+                  isDeviceRegistered
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300'
+                    : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-900 dark:text-amber-300'
+                }`}
+              >
+                {isDeviceRegistered
+                  ? '✅ Este dispositivo está registrado para receber alertas'
+                  : '⚠️ Este aparelho ainda não está inscrito — toque em Ativar Alertas'}
+              </div>
+
               <div className="flex flex-wrap gap-2">
-                {pushState.supported && pushState.permission !== 'granted' && (
+                {pushState.supported && (!isDeviceRegistered || pushState.permission !== 'granted') && (
                   <button
                     type="button"
                     disabled={pushState.busy}
                     onClick={pushState.onEnable}
-                    className="px-4 py-2 rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#004B8D] hover:bg-[#003a6e] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                   >
-                    {pushState.busy ? 'Ativando...' : 'Ativar Notificações Push'}
+                    {pushState.busy ? 'Ativando...' : 'Ativar Alertas'}
+                  </button>
+                )}
+                {onSendServerTestPush && (
+                  <button
+                    type="button"
+                    disabled={testingServerPush}
+                    onClick={handleSendServerTestPush}
+                    className="px-4 py-2 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>
+                      {testingServerPush ? 'Enviando...' : 'Enviar Push Real (Servidor)'}
+                    </span>
                   </button>
                 )}
                 <button
@@ -176,6 +240,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   Testar Som & Alerta
                 </button>
+              </div>
+
+              {serverPushResult && (
+                <div
+                  className={`p-2.5 rounded-xl text-xs font-semibold flex items-start gap-2 ${
+                    serverPushResult.ok && serverPushResult.sent > 0
+                      ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                      : 'bg-red-50 text-[#b01020] dark:bg-red-950/40 dark:text-red-300'
+                  }`}
+                >
+                  {serverPushResult.ok && serverPushResult.sent > 0 ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>
+                    <strong>
+                      {serverPushResult.sent} / {serverPushResult.totalTargets} aparelhos notificados
+                    </strong>
+                    {serverPushResult.failed > 0 ? ` (${serverPushResult.failed} falha(s))` : ''}
+                    {serverPushResult.message ? ` — ${serverPushResult.message}` : ''}
+                  </span>
+                </div>
+              )}
+
+              {/* Dicas rápidas Android Chrome / iOS Safari */}
+              <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-sky-200/80 dark:border-slate-700 text-[11px] text-[#374151] dark:text-slate-300 space-y-1.5">
+                <div className="font-bold flex items-center gap-1.5 text-[#0f172a] dark:text-white">
+                  <Smartphone className="w-3.5 h-3.5 text-[#004B8D] dark:text-sky-400 shrink-0" />
+                  <span>Dicas para receber alertas com o celular bloqueado</span>
+                </div>
+                <p>
+                  <strong>Android (Chrome):</strong> instale o app (PWA) pelo menu do navegador e
+                  desative a economia de bateria para o Chrome/SIG-Manut.
+                </p>
+                <p>
+                  <strong>iPhone / iPad (Safari):</strong> toque em Compartilhar e selecione{' '}
+                  <em>“Adicionar à Tela de Início”</em> antes de ativar os alertas.
+                </p>
               </div>
             </div>
           )}

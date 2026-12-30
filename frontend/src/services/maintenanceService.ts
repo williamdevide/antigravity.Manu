@@ -17,6 +17,13 @@ import {
   RoleDefinition,
   CleaningLog,
   EmailDispatchLog,
+  AssigneeRole,
+  EquipmentAuthStatus,
+  Certification,
+  UserCertification,
+  WasteCollectionSettings,
+  ServiceOrderQuote,
+  ArptData,
 } from '../types';
 
 export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
@@ -28,7 +35,19 @@ export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
 ];
 
 // Event bus interno para atualização instantânea em 0ms na mesma aba (sem F5)
-function emitRefresh(topic: 'tickets' | 'rooms' | 'tags' | 'wasteTypes' | 'users' | 'roles' | 'cleanings' | 'notifications') {
+function emitRefresh(
+  topic:
+    | 'tickets'
+    | 'rooms'
+    | 'tags'
+    | 'wasteTypes'
+    | 'wasteSettings'
+    | 'certifications'
+    | 'users'
+    | 'roles'
+    | 'cleanings'
+    | 'notifications'
+) {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(`sigmanu:refresh:${topic}`));
   }
@@ -38,16 +57,36 @@ function emitRefresh(topic: 'tickets' | 'rooms' | 'tags' | 'wasteTypes' | 'users
 // DADOS INICIAIS (SEM DADOS PESSOAIS REAIS — CONFORMIDADE LGPD / PSI v.05)
 // =============================================================================
 
+export const DEFAULT_CERTIFICATIONS: Certification[] = [
+  { id: 'cert-nr10', codigo: 'NR-10', nome: 'Segurança em Instalações e Serviços em Eletricidade', descricao: 'Trabalhos em instalações elétricas de baixa tensão.', exigeArpt: true, ativo: true },
+  { id: 'cert-nr10-sep', codigo: 'NR-10 SEP', nome: 'Sistema Elétrico de Potência (Alta Tensão)', descricao: 'Complemento SEP para trabalhos em alta tensão.', exigeArpt: true, ativo: true },
+  { id: 'cert-nr12', codigo: 'NR-12', nome: 'Segurança no Trabalho em Máquinas e Equipamentos', descricao: 'Intervenções e manutenção em máquinas e equipamentos industriais.', exigeArpt: false, ativo: true },
+  { id: 'cert-nr18', codigo: 'NR-18', nome: 'Condições e Meio Ambiente de Trabalho na Construção', descricao: 'Serviços prediais, reformas e obras civis.', exigeArpt: false, ativo: true },
+  { id: 'cert-nr33', codigo: 'NR-33', nome: 'Segurança e Saúde nos Trabalhos em Espaços Confinados', descricao: 'Entrada e trabalho em espaços confinados.', exigeArpt: true, ativo: true },
+  { id: 'cert-nr35', codigo: 'NR-35', nome: 'Trabalho em Altura', descricao: 'Atividades acima de 2,0 m com risco de queda.', exigeArpt: true, ativo: true },
+  { id: 'cert-tq', codigo: 'TQ', nome: 'Trabalho a Quente', descricao: 'Soldagem, corte, esmerilhamento e atividades com geração de calor/centelha.', exigeArpt: true, ativo: true },
+  { id: 'cert-nr11', codigo: 'NR-11', nome: 'Transporte, Movimentação, Armazenagem e Manuseio de Materiais', descricao: 'Operação de empilhadeiras, paleteiras, talhas e transporte de cargas.', exigeArpt: false, ativo: true },
+];
+
+export const DEFAULT_WASTE_COLLECTION_SETTINGS: WasteCollectionSettings = {
+  id: 1,
+  diasSemana: ['SEG', 'TER', 'QUA', 'QUI', 'SEX'],
+  horarioInicio: '08:00',
+  horarioFim: '17:00',
+  janelasExtras: '',
+  observacoes: 'Os resíduos devem estar segregados e identificados antes do recolhimento.',
+};
+
 export const DEFAULT_URGENCY_TAGS: UrgencyTag[] = [
-  { id: 'tag-risco', nome: 'Risco de Segurança', slug: 'risco-seguranca', corHex: '#b01020', nivel: 5, slaHoras: 2 },
-  { id: 'tag-parada', nome: 'Parada de Aula', slug: 'parada-aula', corHex: '#dc2626', nivel: 4, slaHoras: 4 },
-  { id: 'tag-equip', nome: 'Equipamento Crítico', slug: 'equipamento-critico', corHex: '#ea580c', nivel: 4, slaHoras: 8 },
-  { id: 'tag-eletrica', nome: 'Elétrica', slug: 'eletrica', corHex: '#d97706', nivel: 3, slaHoras: 24 },
-  { id: 'tag-hidraulica', nome: 'Hidráulica', slug: 'hidraulica', corHex: '#0284c7', nivel: 3, slaHoras: 24 },
-  { id: 'tag-clima', nome: 'Climatização', slug: 'climatizacao', corHex: '#0891b2', nivel: 2, slaHoras: 48 },
-  { id: 'tag-predial', nome: 'Predial / Estrutural', slug: 'predial-estrutural', corHex: '#475569', nivel: 2, slaHoras: 72 },
-  { id: 'tag-compra', nome: 'Aguardando Compra', slug: 'aguardando-compra', corHex: '#7c3aed', nivel: 2, slaHoras: null },
-  { id: 'tag-prev', nome: 'Preventiva Programada', slug: 'preventiva-programada', corHex: '#059669', nivel: 1, slaHoras: 168 },
+  { id: 'tag-risco', nome: 'Risco de Segurança', slug: 'risco-seguranca', corHex: '#b01020', nivel: 5, slaHoras: 2, exigeArpt: true, requiredCertificationIds: [] },
+  { id: 'tag-parada', nome: 'Parada de Aula', slug: 'parada-aula', corHex: '#dc2626', nivel: 4, slaHoras: 4, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-equip', nome: 'Equipamento Crítico', slug: 'equipamento-critico', corHex: '#ea580c', nivel: 4, slaHoras: 8, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-eletrica', nome: 'Elétrica', slug: 'eletrica', corHex: '#d97706', nivel: 3, slaHoras: 24, exigeArpt: true, requiredCertificationIds: [] },
+  { id: 'tag-hidraulica', nome: 'Hidráulica', slug: 'hidraulica', corHex: '#0284c7', nivel: 3, slaHoras: 24, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-clima', nome: 'Climatização', slug: 'climatizacao', corHex: '#0891b2', nivel: 2, slaHoras: 48, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-predial', nome: 'Predial / Estrutural', slug: 'predial-estrutural', corHex: '#475569', nivel: 2, slaHoras: 72, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-compra', nome: 'Aguardando Compra', slug: 'aguardando-compra', corHex: '#7c3aed', nivel: 2, slaHoras: null, exigeArpt: false, requiredCertificationIds: [] },
+  { id: 'tag-prev', nome: 'Preventiva Programada', slug: 'preventiva-programada', corHex: '#059669', nivel: 1, slaHoras: 168, exigeArpt: false, requiredCertificationIds: [] },
 ];
 
 export const DEFAULT_WASTE_TYPES: WasteType[] = [
@@ -686,11 +725,85 @@ export const INITIAL_TICKETS: Ticket[] = [
 // FALLBACK LOCAL (LOCALSTORAGE + BROADCASTCHANNEL)
 // =============================================================================
 
+/**
+ * Valida se o profissional selecionado possui todas as certificações obrigatórias (NRs)
+ * exigidas pelas etiquetas selecionadas e se alguma está vencida.
+ */
+export function validateExecutorCertifications(
+  user: UserProfile,
+  selectedTagIdsOrNames: string[],
+  urgencyTags: UrgencyTag[],
+  certifications: Certification[]
+): { ok: boolean; missing: string[]; expired: string[]; requiresArpt: boolean } {
+  const normalizedSelectors = new Set(
+    (selectedTagIdsOrNames || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)
+  );
+  if (normalizedSelectors.size === 0) {
+    return { ok: true, missing: [], expired: [], requiresArpt: false };
+  }
+
+  const matchedTags = (urgencyTags || []).filter(
+    (t) =>
+      normalizedSelectors.has(t.id.toLowerCase()) ||
+      normalizedSelectors.has(t.nome.toLowerCase()) ||
+      normalizedSelectors.has(t.slug.toLowerCase())
+  );
+
+  let requiresArpt = matchedTags.some((t) => Boolean(t.exigeArpt));
+  const requiredIds = new Set<string>();
+  matchedTags.forEach((t) => {
+    (t.requiredCertificationIds || []).forEach((cid) => {
+      if (cid) requiredIds.add(cid);
+    });
+  });
+
+  const userCerts = user.certifications || [];
+  const certById = new Map<string, Certification>(certifications.map((c) => [c.id, c]));
+  const today = toLocalDateStr(new Date());
+  const missing: string[] = [];
+  const expired: string[] = [];
+
+  requiredIds.forEach((certId) => {
+    const cert = certById.get(certId);
+    const label = cert ? `${cert.codigo} — ${cert.nome}` : certId;
+    if (cert?.exigeArpt) {
+      requiresArpt = true;
+    }
+
+    const match = userCerts.find((uc) => uc.certificationId === certId);
+    if (!match) {
+      missing.push(label);
+      return;
+    }
+
+    if (match.exigeArpt) {
+      requiresArpt = true;
+    }
+
+    if (match.validade) {
+      const validadeStr = String(match.validade).slice(0, 10);
+      if (validadeStr && validadeStr < today) {
+        expired.push(label);
+      }
+    }
+  });
+
+  return {
+    ok: missing.length === 0 && expired.length === 0,
+    missing,
+    expired,
+    requiresArpt,
+  };
+}
+
 const KEYS = {
   tickets: 'sigmanu_v2_tickets',
   rooms: 'sigmanu_v2_rooms',
   tags: 'sigmanu_v2_tags',
   wasteTypes: 'sigmanu_v2_waste_types',
+  wasteSettings: 'sigmanu_v4_waste_settings',
+  certifications: 'sigmanu_v4_certifications',
+  quotes: 'sigmanu_v4_quotes',
   users: 'sigmanu_v2_users',
   roles: 'sigmanu_v2_roles',
   cleanings: 'sigmanu_v2_cleanings',
@@ -726,6 +839,103 @@ function getApiBaseUrl(): string {
     return '';
   }
   return 'http://localhost:3001';
+}
+
+function getEffectiveActorRole(actor: UserProfile): string {
+  if (actor.role === 'gestao' && actor.supervisorReserva) {
+    return 'gestao (supervisor reserva)';
+  }
+  return actor.role;
+}
+
+async function insertAuditLog(
+  ticketId: string | null,
+  actor: UserProfile,
+  acao: string,
+  detalhes: Record<string, unknown> = {}
+) {
+  if (!isSupabaseConfigured || !supabase) return;
+  try {
+    await supabase.from('audit_logs').insert({
+      service_order_id: ticketId,
+      actor_id: actor.uid,
+      actor_nome: actor.nome,
+      actor_role: getEffectiveActorRole(actor),
+      acao,
+      detalhes,
+    });
+  } catch {
+    // Auditoria não deve interromper o fluxo operacional
+  }
+}
+
+function mapQuoteRow(q: any): ServiceOrderQuote {
+  return {
+    id: q.id,
+    serviceOrderId: q.service_order_id,
+    fornecedor: q.fornecedor,
+    cnpj: q.cnpj || undefined,
+    valor: Number(q.valor || 0),
+    prazoExecucao: q.prazo_execucao || undefined,
+    observacoes: q.observacoes || undefined,
+    selecionada: Boolean(q.selecionada),
+    createdBy: q.created_by || undefined,
+    criadoEm: q.created_at || undefined,
+  };
+}
+
+function mapProfileRow(p: any): UserProfile {
+  const rawCerts = Array.isArray(p.user_certifications) ? p.user_certifications : [];
+  const certifications: UserCertification[] = rawCerts.map((uc: any) => ({
+    id: uc.id || undefined,
+    profileId: uc.profile_id || p.id,
+    certificationId: uc.certification_id,
+    certificationCodigo: uc.certifications?.codigo || uc.certification_codigo || undefined,
+    certificationNome: uc.certifications?.nome || uc.certification_nome || undefined,
+    exigeArpt:
+      uc.certifications?.exige_arpt !== undefined
+        ? Boolean(uc.certifications.exige_arpt)
+        : uc.exige_arpt !== undefined
+        ? Boolean(uc.exige_arpt)
+        : undefined,
+    validade: uc.validade || null,
+    numeroRegistro: uc.numero_registro || null,
+  }));
+
+  return {
+    uid: p.id,
+    nome: p.nome,
+    cargo: p.cargo || undefined,
+    email: p.email,
+    nif: p.nif,
+    role: p.role,
+    setor: p.setor || undefined,
+    especialidade: p.especialidade || undefined,
+    avatarUrl: p.avatar_url || undefined,
+    podeAprovarEquipamento: Boolean(p.pode_aprovar_equipamento),
+    supervisorReserva: Boolean(p.supervisor_reserva),
+    certifications,
+    ativo: Boolean(p.ativo),
+  };
+}
+
+function mapTagRow(t: any): UrgencyTag {
+  const links = Array.isArray(t.tag_certifications) ? t.tag_certifications : [];
+  const requiredCertificationIds: string[] = links
+    .map((l: any) => l.certification_id)
+    .filter(Boolean);
+
+  return {
+    id: t.id,
+    nome: t.nome,
+    slug: t.slug,
+    corHex: t.cor_hex,
+    nivel: Number(t.nivel ?? 1),
+    slaHoras: t.sla_horas ?? null,
+    exigeArpt: Boolean(t.exige_arpt),
+    requiredCertificationIds,
+    ativo: t.ativo !== undefined ? Boolean(t.ativo) : true,
+  };
 }
 
 function mapSupabaseTicket(row: any): Ticket {
@@ -765,7 +975,34 @@ function mapSupabaseTicket(row: any): Ticket {
     uid: a.profile_id,
     nome: a.profiles?.nome || 'Auxiliar',
     nif: a.profiles?.nif || '',
+    papel: (a.papel || 'EXECUTOR') as AssigneeRole,
+    avatarUrl: a.profiles?.avatar_url || undefined,
   }));
+
+  const quotes: ServiceOrderQuote[] = (
+    Array.isArray(row.service_order_quotes) ? row.service_order_quotes : []
+  ).map(mapQuoteRow);
+
+  const hasAuth =
+    Boolean(row.autorizacao_status) ||
+    row.categoria === 'EQUIPAMENTO' ||
+    Boolean(row.terceiro_empresa) ||
+    quotes.length > 0;
+
+  const hasUm =
+    Boolean(row.mobile_local) ||
+    Boolean(row.mobile_data_chegada) ||
+    Boolean(row.mobile_data_instalacao) ||
+    Boolean(row.mobile_data_desinstalacao) ||
+    Boolean(row.mobile_data_saida);
+
+  const hasTransp =
+    Boolean(row.transporte_tipo_carga) ||
+    Boolean(row.transporte_descricao) ||
+    Boolean(row.transporte_patrimonio) ||
+    Boolean(row.transporte_origem) ||
+    Boolean(row.transporte_destino) ||
+    Boolean(row.transporte_data_hora);
 
   return {
     id: row.id,
@@ -802,10 +1039,56 @@ function mapSupabaseTicket(row: any): Ticket {
     fotosAvaria,
     planejamento: {
       dataPlanejada: row.data_planejada || undefined,
+      planejadoHoraInicio: row.planejado_hora_inicio
+        ? String(row.planejado_hora_inicio).slice(0, 5)
+        : undefined,
+      planejadoHoraFim: row.planejado_hora_fim
+        ? String(row.planejado_hora_fim).slice(0, 5)
+        : undefined,
       tempoEstimadoHoras: row.tempo_estimado_horas ? Number(row.tempo_estimado_horas) : undefined,
       triadoEm: row.triado_em || undefined,
     },
     tecnicosDesignados,
+    autorizacao: hasAuth
+      ? {
+          status: (row.autorizacao_status ||
+            (row.categoria === 'EQUIPAMENTO' ? 'PENDENTE' : 'NAO_APLICAVEL')) as EquipmentAuthStatus,
+          autorizadoPor: row.autorizado_por || undefined,
+          autorizadoPorNome: row.autorizado_por_nome || undefined,
+          autorizadoEm: row.autorizado_em || undefined,
+          observacoes: row.autorizacao_observacoes || undefined,
+          terceiroEmpresa: row.terceiro_empresa || undefined,
+          terceiroSapProcesso: row.terceiro_sap_processo || undefined,
+          terceiroValorFinal:
+            row.terceiro_valor_final !== null && row.terceiro_valor_final !== undefined
+              ? Number(row.terceiro_valor_final)
+              : undefined,
+          terceiroPeriodoInicio: row.terceiro_periodo_inicio || undefined,
+          terceiroPeriodoFim: row.terceiro_periodo_fim || undefined,
+          quotes,
+        }
+      : undefined,
+    unidadeMovel: hasUm
+      ? {
+          local: row.mobile_local || undefined,
+          dataChegada: row.mobile_data_chegada || undefined,
+          dataInstalacao: row.mobile_data_instalacao || undefined,
+          dataDesinstalacao: row.mobile_data_desinstalacao || undefined,
+          dataSaida: row.mobile_data_saida || undefined,
+        }
+      : undefined,
+    transporte: hasTransp
+      ? {
+          tipoCarga: row.transporte_tipo_carga || undefined,
+          descricao: row.transporte_descricao || undefined,
+          patrimonio: row.transporte_patrimonio || undefined,
+          origem: row.transporte_origem || undefined,
+          destino: row.transporte_destino || undefined,
+          dataHora: row.transporte_data_hora || undefined,
+        }
+      : undefined,
+    exigeArpt: Boolean(row.exige_arpt),
+    arptDados: (row.arpt_dados as ArptData) || null,
     materiais,
     workLogs,
     totalHHT: sumHHT(workLogs),
@@ -846,6 +1129,56 @@ function mapSupabaseTicket(row: any): Ticket {
     criadoEm: row.created_at,
     atualizadoEm: row.updated_at,
   };
+}
+
+async function compressImageFile(
+  file: File,
+  maxSize = 320,
+  quality = 0.82
+): Promise<{ blob: Blob; dataUrl: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo de imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagem inválido.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxSize || height > maxSize) {
+          if (width >= height) {
+            height = Math.round((height * maxSize) / width);
+            width = maxSize;
+          } else {
+            width = Math.round((width * maxSize) / height);
+            height = maxSize;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas não disponível para comprimir imagem.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('Falha ao converter imagem comprimida.'));
+              return;
+            }
+            resolve({ blob, dataUrl });
+          },
+          'image/jpeg',
+          quality
+        );
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 async function uploadPhotoToSupabase(
@@ -890,8 +1223,9 @@ export const MaintenanceService = {
             `*,
              service_order_photos(*),
              service_order_materials(*),
+             service_order_quotes(*),
              work_logs(*),
-             service_order_assignees(profile_id, profiles!service_order_assignees_profile_id_fkey(nome, nif))`
+             service_order_assignees(profile_id, papel, profiles!service_order_assignees_profile_id_fkey(nome, nif, avatar_url))`
           )
           .order('created_at', { ascending: false });
         if (!error && data) {
@@ -913,6 +1247,7 @@ export const MaintenanceService = {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_orders' }, scheduleFetch)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_assignees' }, scheduleFetch)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_photos' }, scheduleFetch)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_quotes' }, scheduleFetch)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'work_logs' }, scheduleFetch)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_order_materials' }, scheduleFetch)
         .subscribe();
@@ -1045,48 +1380,56 @@ export const MaintenanceService = {
   },
 
   async getTeamProfiles(): Promise<UserProfile[]> {
+    return this.listTeamProfiles(true);
+  },
+
+  async listTeamProfiles(onlyActive = true): Promise<UserProfile[]> {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('profiles')
-        .select('*')
-        .eq('ativo', true)
+        .select('*, user_certifications(*, certifications(codigo, nome, exige_arpt))')
         .order('nome', { ascending: true });
+      if (onlyActive) {
+        query = query.eq('ativo', true);
+      }
+      const { data, error } = await query;
       if (!error && data) {
-        return data.map((p: any) => ({
-          uid: p.id,
-          nome: p.nome,
-          cargo: p.cargo || undefined,
-          email: p.email,
-          nif: p.nif,
-          role: p.role,
-          setor: p.setor || undefined,
-          especialidade: p.especialidade || undefined,
-          ativo: Boolean(p.ativo),
-        }));
+        return data.map(mapProfileRow);
+      }
+      // Fallback caso migration 011 ainda não tenha sido aplicada
+      let simpleQuery = supabase.from('profiles').select('*').order('nome', { ascending: true });
+      if (onlyActive) {
+        simpleQuery = simpleQuery.eq('ativo', true);
+      }
+      const { data: simpleData } = await simpleQuery;
+      if (simpleData) {
+        return simpleData.map(mapProfileRow);
       }
     }
-    return DEFAULT_TEAM_PROFILES;
+    const localUsers = readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES);
+    return onlyActive ? localUsers.filter((u) => u.ativo !== false) : localUsers;
   },
 
   async getUrgencyTags(): Promise<UrgencyTag[]> {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('urgency_tags')
-        .select('*')
+        .select('*, tag_certifications(certification_id)')
         .eq('ativo', true)
         .order('nivel', { ascending: false });
       if (!error && data && data.length > 0) {
-        return data.map((t: any) => ({
-          id: t.id,
-          nome: t.nome,
-          slug: t.slug,
-          corHex: t.cor_hex,
-          nivel: t.nivel,
-          slaHoras: t.sla_horas,
-        }));
+        return data.map(mapTagRow);
+      }
+      const { data: fallbackData } = await supabase
+        .from('urgency_tags')
+        .select('*')
+        .eq('ativo', true)
+        .order('nivel', { ascending: false });
+      if (fallbackData && fallbackData.length > 0) {
+        return fallbackData.map(mapTagRow);
       }
     }
-    return DEFAULT_URGENCY_TAGS;
+    return readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
   },
 
   // ===========================================================================
@@ -1104,12 +1447,56 @@ export const MaintenanceService = {
     descricao: string;
     fotosDataUrls: string[];
     residuosTipos?: string[];
+    unidadeMovel?: Ticket['unidadeMovel'];
+    transporte?: Ticket['transporte'];
+    extra?: {
+      unidadeMovel?: Ticket['unidadeMovel'];
+      transporte?: Ticket['transporte'];
+    };
   }): Promise<Ticket> {
     const agora = new Date().toISOString();
     const isColeta = input.categoria === 'COLETA_RESIDUOS';
+    const isEquipamento = input.categoria === 'EQUIPAMENTO';
+    const isTransporte = input.categoria === 'TRANSPORTE';
     const residuosTipos = isColeta ? (input.residuosTipos || []).map((r) => r.trim()).filter(Boolean) : [];
-    const finalidadeEfetiva: FinalidadeServico = isColeta ? 'COLETA' : input.finalidade;
+    const finalidadeEfetiva: FinalidadeServico = isColeta
+      ? 'COLETA'
+      : isTransporte
+      ? 'TRANSPORTE'
+      : input.finalidade;
     const descricaoEfetiva = isColeta ? (input.descricao || '').trim() : input.descricao;
+
+    const unidadeMovel = input.unidadeMovel || input.extra?.unidadeMovel;
+    const transporte = input.transporte || input.extra?.transporte;
+    const initialStatus: TicketStatus = isEquipamento ? 'aguardando_autorizacao' : 'novo';
+    const initialAuth = isEquipamento
+      ? { status: 'PENDENTE' as EquipmentAuthStatus, quotes: [] }
+      : undefined;
+
+    const extraPayload: Record<string, unknown> = {};
+    if (unidadeMovel) {
+      if (unidadeMovel.local !== undefined) extraPayload.mobile_local = unidadeMovel.local || null;
+      if (unidadeMovel.dataChegada !== undefined) extraPayload.mobile_data_chegada = unidadeMovel.dataChegada || null;
+      if (unidadeMovel.dataInstalacao !== undefined) extraPayload.mobile_data_instalacao = unidadeMovel.dataInstalacao || null;
+      if (unidadeMovel.dataDesinstalacao !== undefined) extraPayload.mobile_data_desinstalacao = unidadeMovel.dataDesinstalacao || null;
+      if (unidadeMovel.dataSaida !== undefined) extraPayload.mobile_data_saida = unidadeMovel.dataSaida || null;
+    }
+    if (transporte) {
+      if (transporte.tipoCarga !== undefined) extraPayload.transporte_tipo_carga = transporte.tipoCarga || null;
+      if (transporte.descricao !== undefined) extraPayload.transporte_descricao = transporte.descricao || null;
+      if (transporte.patrimonio !== undefined) extraPayload.transporte_patrimonio = transporte.patrimonio || null;
+      if (transporte.origem !== undefined) extraPayload.transporte_origem = transporte.origem || null;
+      if (transporte.destino !== undefined) extraPayload.transporte_destino = transporte.destino || null;
+      if (transporte.dataHora !== undefined) extraPayload.transporte_data_hora = transporte.dataHora || null;
+    }
+
+    const pushTitle = isColeta
+      ? 'Nova Coleta de Resíduos'
+      : isEquipamento
+      ? 'Equipamento — Autorização Pendente'
+      : isTransporte
+      ? 'Nova Solicitação de Transporte'
+      : 'Nova O.S.';
 
     if (isSupabaseConfigured && supabase) {
       // Usa RPC SECURITY DEFINER para permitir abertura anônima via QR Code
@@ -1133,6 +1520,7 @@ export const MaintenanceService = {
         p_descricao: descricaoEfetiva,
         p_fotos_count: input.fotosDataUrls.length,
         p_residuos_tipos: residuosTipos,
+        p_extra: Object.keys(extraPayload).length > 0 ? extraPayload : null,
       });
 
       if (error || !created?.id) {
@@ -1170,7 +1558,7 @@ export const MaintenanceService = {
         tipoAtendimento: input.tipoAtendimento,
         finalidade: finalidadeEfetiva,
         prioridade: input.prioridade,
-        status: 'novo',
+        status: (created.status as TicketStatus) || initialStatus,
         etiquetas: [],
         residuosTipos,
         solicitante: input.solicitante,
@@ -1185,6 +1573,9 @@ export const MaintenanceService = {
         descricao: descricaoEfetiva,
         fotosAvaria: uploadedUrls.length > 0 ? uploadedUrls : input.fotosDataUrls,
         tecnicosDesignados: [],
+        autorizacao: initialAuth,
+        unidadeMovel,
+        transporte,
         materiais: [],
         workLogs: [],
         totalHHT: 0,
@@ -1193,10 +1584,14 @@ export const MaintenanceService = {
       };
 
       this.dispatchWebPush({
-        targetRoles: ['supervisor', 'gestao', 'admin'],
-        title: isColeta ? `Nova Coleta de Resíduos ${mapped.numeroOS}` : `Nova O.S. ${mapped.numeroOS}`,
+        targetRoles: ['gestao', 'supervisor', 'admin'],
+        title: `${pushTitle} ${mapped.numeroOS}`,
         body: isColeta
           ? `${mapped.ambiente.localNome} — ${residuosTipos.join(', ')}.`
+          : isEquipamento
+          ? `${mapped.ambiente.localNome} — ${mapped.equipamento?.nome || 'Equipamento'} aguarda autorização da Gestão.`
+          : isTransporte
+          ? `${transporte?.origem || mapped.ambiente.localNome} → ${transporte?.destino || 'Destino'}`
           : `${mapped.ambiente.localNome} (${mapped.categoria.replace('_', ' ')}) aberta via QR Code.`,
         ticketId: mapped.id,
       });
@@ -1216,7 +1611,7 @@ export const MaintenanceService = {
       tipoAtendimento: input.tipoAtendimento,
       finalidade: finalidadeEfetiva,
       prioridade: input.prioridade,
-      status: 'novo',
+      status: initialStatus,
       etiquetas: [],
       residuosTipos,
       solicitante: input.solicitante,
@@ -1231,6 +1626,9 @@ export const MaintenanceService = {
       descricao: descricaoEfetiva,
       fotosAvaria: input.fotosDataUrls,
       tecnicosDesignados: [],
+      autorizacao: initialAuth,
+      unidadeMovel,
+      transporte,
       materiais: [],
       workLogs: [],
       totalHHT: 0,
@@ -1240,14 +1638,19 @@ export const MaintenanceService = {
 
     tickets.unshift(novo);
     writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
 
-    const notifTitle = isColeta ? `Nova Coleta de Resíduos ${novo.numeroOS}` : `Nova O.S. ${novo.numeroOS}`;
+    const notifTitle = `${pushTitle} ${novo.numeroOS}`;
     const notifBodySup = isColeta
       ? `${novo.ambiente.localNome} — ${residuosTipos.join(', ')}.`
+      : isEquipamento
+      ? `${novo.ambiente.localNome} — ${novo.equipamento?.nome || 'Equipamento'} aguarda autorização da Gestão.`
+      : isTransporte
+      ? `${transporte?.origem || novo.ambiente.localNome} → ${transporte?.destino || 'Destino'}`
       : `${novo.ambiente.localNome} (${novo.categoria}) — aberta via QR Code.`;
-    const notifBodyGestao = isColeta
-      ? `${novo.ambiente.localNome} — ${residuosTipos.join(', ')} (aguardando triagem).`
-      : `${novo.ambiente.localNome} (${novo.categoria}) — aguardando triagem.`;
+    const notifBodyGestao = isEquipamento
+      ? `${novo.ambiente.localNome} — ${novo.equipamento?.nome || 'Equipamento'} (aprovar execução interna ou cotar terceiro).`
+      : `${notifBodySup} (aguardando triagem)`;
 
     this.pushLocalNotification({
       ticketId: novo.id,
@@ -1269,7 +1672,7 @@ export const MaintenanceService = {
   },
 
   // ===========================================================================
-  // TRIAGEM, ETIQUETAS E DESIGNAÇÃO (SUPERVISOR)
+  // TRIAGEM, ETIQUETAS E DESIGNAÇÃO (SUPERVISOR / RESERVA)
   // ===========================================================================
 
   async triageAndAssignTicket(
@@ -1280,40 +1683,72 @@ export const MaintenanceService = {
       tipoAtendimento: TipoAtendimento;
       etiquetas: string[];
       dataPlanejada?: string;
-      tecnicos: Array<{ uid: string; nome: string; nif?: string }>;
+      planejadoHoraInicio?: string;
+      planejadoHoraFim?: string;
+      exigeArpt?: boolean;
+      tecnicos: Array<{
+        uid: string;
+        nome: string;
+        nif?: string;
+        papel?: AssigneeRole;
+        avatarUrl?: string;
+      }>;
     },
     supervisor: UserProfile
   ) {
     const agora = new Date().toISOString();
+    const effectiveActorRole = getEffectiveActorRole(supervisor);
 
     if (isSupabaseConfigured && supabase) {
+      const updatePayload: Record<string, unknown> = {
+        necessidade_avaliada: payload.necessidadeAvaliada,
+        prioridade: payload.prioridade,
+        tipo_atendimento: payload.tipoAtendimento,
+        etiquetas: payload.etiquetas,
+        data_planejada: payload.dataPlanejada || null,
+        planejado_hora_inicio: payload.planejadoHoraInicio || null,
+        planejado_hora_fim: payload.planejadoHoraFim || null,
+        status: payload.tecnicos.length > 0 ? 'planejado' : 'novo',
+        triado_por: supervisor.uid,
+        triado_em: agora,
+      };
+      if (payload.exigeArpt !== undefined) {
+        updatePayload.exige_arpt = Boolean(payload.exigeArpt);
+      }
+
       const { error: updErr } = await supabase
         .from('service_orders')
-        .update({
-          necessidade_avaliada: payload.necessidadeAvaliada,
-          prioridade: payload.prioridade,
-          tipo_atendimento: payload.tipoAtendimento,
-          etiquetas: payload.etiquetas,
-          data_planejada: payload.dataPlanejada || null,
-          status: payload.tecnicos.length > 0 ? 'planejado' : 'novo',
-          triado_por: supervisor.uid,
-          triado_em: agora,
-        })
+        .update(updatePayload)
         .eq('id', ticketId);
       if (updErr) throw new Error(updErr.message);
 
-      const { error: delErr } = await supabase.from('service_order_assignees').delete().eq('service_order_id', ticketId);
+      const { error: delErr } = await supabase
+        .from('service_order_assignees')
+        .delete()
+        .eq('service_order_id', ticketId);
       if (delErr) throw new Error(delErr.message);
       if (payload.tecnicos.length > 0) {
         const { error: insErr } = await supabase.from('service_order_assignees').insert(
           payload.tecnicos.map((t) => ({
             service_order_id: ticketId,
             profile_id: t.uid,
+            papel: t.papel || 'EXECUTOR',
             assigned_by: supervisor.uid,
           }))
         );
         if (insErr) throw new Error(insErr.message);
       }
+
+      await insertAuditLog(ticketId, supervisor, 'TRIAGEM_DESIGNACAO', {
+        actorRole: effectiveActorRole,
+        prioridade: payload.prioridade,
+        dataPlanejada: payload.dataPlanejada || null,
+        planejadoHoraInicio: payload.planejadoHoraInicio || null,
+        planejadoHoraFim: payload.planejadoHoraFim || null,
+        tecnicos: payload.tecnicos.map((t) => ({ uid: t.uid, nome: t.nome, papel: t.papel || 'EXECUTOR' })),
+        etiquetas: payload.etiquetas,
+        exigeArpt: payload.exigeArpt,
+      });
 
       await supabase.from('in_app_notifications').insert({
         service_order_id: ticketId,
@@ -1344,18 +1779,33 @@ export const MaintenanceService = {
     tickets[idx].prioridade = payload.prioridade;
     tickets[idx].tipoAtendimento = payload.tipoAtendimento;
     tickets[idx].etiquetas = payload.etiquetas;
-    tickets[idx].tecnicosDesignados = payload.tecnicos;
+    if (payload.exigeArpt !== undefined) {
+      tickets[idx].exigeArpt = Boolean(payload.exigeArpt);
+    }
+    tickets[idx].tecnicosDesignados = payload.tecnicos.map((t) => ({
+      uid: t.uid,
+      nome: t.nome,
+      nif: t.nif,
+      papel: t.papel || 'EXECUTOR',
+      avatarUrl: t.avatarUrl,
+    }));
     tickets[idx].planejamento = {
       ...tickets[idx].planejamento,
       dataPlanejada: payload.dataPlanejada,
-      atribuidoPor: supervisor.nome,
+      planejadoHoraInicio: payload.planejadoHoraInicio,
+      planejadoHoraFim: payload.planejadoHoraFim,
+      atribuidoPor: `${supervisor.nome}${effectiveActorRole === 'gestao (supervisor reserva)' ? ' (Supervisor Reserva)' : ''}`,
       triadoEm: agora,
     };
-    if (tickets[idx].status === 'novo' && payload.tecnicos.length > 0) {
+    if (
+      (tickets[idx].status === 'novo' || tickets[idx].status === 'aguardando_autorizacao') &&
+      payload.tecnicos.length > 0
+    ) {
       tickets[idx].status = 'planejado';
     }
     tickets[idx].atualizadoEm = agora;
     writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
 
     if (payload.tecnicos.length > 0) {
       this.pushLocalNotification({
@@ -2133,30 +2583,33 @@ export const MaintenanceService = {
       const fetchTags = async () => {
         const { data, error } = await supabase!
           .from('urgency_tags')
-          .select('*')
+          .select('*, tag_certifications(certification_id)')
           .order('nivel', { ascending: false })
           .order('nome', { ascending: true });
         if (!error && data) {
-          callback(
-            data.map((t: any) => ({
-              id: t.id,
-              nome: t.nome,
-              slug: t.slug,
-              corHex: t.cor_hex,
-              nivel: t.nivel,
-              slaHoras: t.sla_horas,
-              ativo: Boolean(t.ativo),
-            }))
-          );
+          callback(data.map(mapTagRow));
+          return;
+        }
+        const { data: fallbackData } = await supabase!
+          .from('urgency_tags')
+          .select('*')
+          .order('nivel', { ascending: false })
+          .order('nome', { ascending: true });
+        if (fallbackData) {
+          callback(fallbackData.map(mapTagRow));
         }
       };
       fetchTags();
       const rt = supabase
         .channel('sigmanu_tags_rt')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'urgency_tags' }, fetchTags)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tag_certifications' }, fetchTags)
         .subscribe();
+      const onLocalRefresh = () => fetchTags();
+      window.addEventListener('sigmanu:refresh:tags', onLocalRefresh);
       return () => {
         supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:tags', onLocalRefresh);
       };
     }
 
@@ -2164,8 +2617,14 @@ export const MaintenanceService = {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === 'TAGS_UPDATED') callback(event.data.payload);
     };
+    const onLocalRefresh = () =>
+      callback(readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true }))));
     channel?.addEventListener('message', onMessage);
-    return () => channel?.removeEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:tags', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:tags', onLocalRefresh);
+    };
   },
 
   async createUrgencyTag(input: {
@@ -2173,6 +2632,8 @@ export const MaintenanceService = {
     corHex: string;
     nivel: number;
     slaHoras?: number | null;
+    exigeArpt?: boolean;
+    requiredCertificationIds?: string[];
   }): Promise<void> {
     const slug = input.nome
       .toLowerCase()
@@ -2182,15 +2643,31 @@ export const MaintenanceService = {
       .replace(/^-|-$/g, '');
 
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('urgency_tags').insert({
-        nome: input.nome.trim(),
-        slug: `${slug}-${Date.now().toString().slice(-3)}`,
-        cor_hex: input.corHex,
-        nivel: input.nivel,
-        sla_horas: input.slaHoras || null,
-        ativo: true,
-      });
-      if (error) throw new Error(error.message);
+      const { data: created, error } = await supabase
+        .from('urgency_tags')
+        .insert({
+          nome: input.nome.trim(),
+          slug: `${slug}-${Date.now().toString().slice(-3)}`,
+          cor_hex: input.corHex,
+          nivel: input.nivel,
+          sla_horas: input.slaHoras || null,
+          exige_arpt: Boolean(input.exigeArpt),
+          ativo: true,
+        })
+        .select('id')
+        .single();
+      if (error || !created?.id) throw new Error(error?.message || 'Erro ao criar etiqueta.');
+
+      if (input.requiredCertificationIds && input.requiredCertificationIds.length > 0) {
+        const { error: linkErr } = await supabase.from('tag_certifications').insert(
+          input.requiredCertificationIds.map((certId) => ({
+            urgency_tag_id: created.id,
+            certification_id: certId,
+          }))
+        );
+        if (linkErr) throw new Error(linkErr.message);
+      }
+      emitRefresh('tags');
       return;
     }
 
@@ -2202,9 +2679,12 @@ export const MaintenanceService = {
       corHex: input.corHex,
       nivel: input.nivel,
       slaHoras: input.slaHoras || null,
+      exigeArpt: Boolean(input.exigeArpt),
+      requiredCertificationIds: input.requiredCertificationIds || [],
       ativo: true,
     });
     writeStorage(KEYS.tags, list, 'TAGS_UPDATED');
+    emitRefresh('tags');
   },
 
   async updateUrgencyTag(id: string, patch: Partial<UrgencyTag>): Promise<void> {
@@ -2214,24 +2694,808 @@ export const MaintenanceService = {
       if (patch.corHex !== undefined) payload.cor_hex = patch.corHex;
       if (patch.nivel !== undefined) payload.nivel = patch.nivel;
       if (patch.slaHoras !== undefined) payload.sla_horas = patch.slaHoras || null;
+      if (patch.exigeArpt !== undefined) payload.exige_arpt = Boolean(patch.exigeArpt);
       if (patch.ativo !== undefined) payload.ativo = patch.ativo;
-      const { error } = await supabase.from('urgency_tags').update(payload).eq('id', id);
-      if (error) throw new Error(error.message);
+      if (Object.keys(payload).length > 0) {
+        const { error } = await supabase.from('urgency_tags').update(payload).eq('id', id);
+        if (error) throw new Error(error.message);
+      }
+      if (patch.requiredCertificationIds !== undefined) {
+        const { error: delErr } = await supabase
+          .from('tag_certifications')
+          .delete()
+          .eq('urgency_tag_id', id);
+        if (delErr) throw new Error(delErr.message);
+        if (patch.requiredCertificationIds.length > 0) {
+          const { error: insErr } = await supabase.from('tag_certifications').insert(
+            patch.requiredCertificationIds.map((certId) => ({
+              urgency_tag_id: id,
+              certification_id: certId,
+            }))
+          );
+          if (insErr) throw new Error(insErr.message);
+        }
+      }
+      emitRefresh('tags');
       return;
     }
 
     const list = readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
     writeStorage(KEYS.tags, list.map((t) => (t.id === id ? { ...t, ...patch } : t)), 'TAGS_UPDATED');
+    emitRefresh('tags');
   },
 
   async deleteUrgencyTag(id: string): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.from('urgency_tags').delete().eq('id', id);
       if (error) throw new Error(error.message);
+      emitRefresh('tags');
       return;
     }
     const list = readStorage<UrgencyTag[]>(KEYS.tags, DEFAULT_URGENCY_TAGS.map((t) => ({ ...t, ativo: true })));
     writeStorage(KEYS.tags, list.filter((t) => t.id !== id), 'TAGS_UPDATED');
+    emitRefresh('tags');
+  },
+
+  // ===========================================================================
+  // CERTIFICAÇÕES / NRs (CRUD + VÍNCULO COM PROFISSIONAIS)
+  // ===========================================================================
+
+  subscribeCertifications(callback: (items: Certification[]) => void): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchCerts = async () => {
+        const { data, error } = await supabase!
+          .from('certifications')
+          .select('*')
+          .order('codigo', { ascending: true });
+        if (!error && data) {
+          callback(
+            data.map((c: any) => ({
+              id: c.id,
+              codigo: c.codigo,
+              nome: c.nome,
+              descricao: c.descricao || undefined,
+              exigeArpt: Boolean(c.exige_arpt),
+              ativo: c.ativo !== undefined ? Boolean(c.ativo) : true,
+              criadoEm: c.created_at || undefined,
+            }))
+          );
+        }
+      };
+      fetchCerts();
+      const rt = supabase
+        .channel('sigmanu_certifications_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'certifications' }, fetchCerts)
+        .subscribe();
+      const onLocalRefresh = () => fetchCerts();
+      window.addEventListener('sigmanu:refresh:certifications', onLocalRefresh);
+      return () => {
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:certifications', onLocalRefresh);
+      };
+    }
+
+    const loadSorted = () =>
+      [...readStorage<Certification[]>(KEYS.certifications, DEFAULT_CERTIFICATIONS)].sort((a, b) =>
+        a.codigo.localeCompare(b.codigo, 'pt-BR')
+      );
+    callback(loadSorted());
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'CERTIFICATIONS_UPDATED') callback(loadSorted());
+    };
+    const onLocalRefresh = () => callback(loadSorted());
+    channel?.addEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:certifications', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:certifications', onLocalRefresh);
+    };
+  },
+
+  async createCertification(input: {
+    codigo: string;
+    nome: string;
+    descricao?: string;
+    exigeArpt?: boolean;
+    ativo?: boolean;
+  }): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('certifications').insert({
+        codigo: input.codigo.trim().toUpperCase(),
+        nome: input.nome.trim(),
+        descricao: input.descricao?.trim() || null,
+        exige_arpt: Boolean(input.exigeArpt),
+        ativo: input.ativo !== undefined ? Boolean(input.ativo) : true,
+      });
+      if (error) throw new Error(error.message);
+      emitRefresh('certifications');
+      return;
+    }
+
+    const list = readStorage<Certification[]>(KEYS.certifications, DEFAULT_CERTIFICATIONS);
+    list.push({
+      id: `cert_${Date.now()}`,
+      codigo: input.codigo.trim().toUpperCase(),
+      nome: input.nome.trim(),
+      descricao: input.descricao?.trim() || undefined,
+      exigeArpt: Boolean(input.exigeArpt),
+      ativo: input.ativo !== undefined ? Boolean(input.ativo) : true,
+      criadoEm: new Date().toISOString(),
+    });
+    writeStorage(KEYS.certifications, list, 'CERTIFICATIONS_UPDATED');
+    emitRefresh('certifications');
+  },
+
+  async updateCertification(id: string, patch: Partial<Certification>): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const payload: Record<string, unknown> = {};
+      if (patch.codigo !== undefined) payload.codigo = patch.codigo.trim().toUpperCase();
+      if (patch.nome !== undefined) payload.nome = patch.nome.trim();
+      if (patch.descricao !== undefined) payload.descricao = patch.descricao?.trim() || null;
+      if (patch.exigeArpt !== undefined) payload.exige_arpt = Boolean(patch.exigeArpt);
+      if (patch.ativo !== undefined) payload.ativo = Boolean(patch.ativo);
+      const { error } = await supabase.from('certifications').update(payload).eq('id', id);
+      if (error) throw new Error(error.message);
+      emitRefresh('certifications');
+      return;
+    }
+
+    const list = readStorage<Certification[]>(KEYS.certifications, DEFAULT_CERTIFICATIONS);
+    writeStorage(
+      KEYS.certifications,
+      list.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      'CERTIFICATIONS_UPDATED'
+    );
+    emitRefresh('certifications');
+  },
+
+  async deleteCertification(id: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('certifications').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      emitRefresh('certifications');
+      return;
+    }
+
+    const list = readStorage<Certification[]>(KEYS.certifications, DEFAULT_CERTIFICATIONS);
+    writeStorage(
+      KEYS.certifications,
+      list.filter((c) => c.id !== id),
+      'CERTIFICATIONS_UPDATED'
+    );
+    emitRefresh('certifications');
+  },
+
+  async saveUserCertifications(
+    profileId: string,
+    certs: Array<{
+      certificationId: string;
+      validade?: string | null;
+      numeroRegistro?: string | null;
+    }>
+  ): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error: delErr } = await supabase
+        .from('user_certifications')
+        .delete()
+        .eq('profile_id', profileId);
+      if (delErr) throw new Error(delErr.message);
+
+      if (certs.length > 0) {
+        const { error: insErr } = await supabase.from('user_certifications').insert(
+          certs.map((c) => ({
+            profile_id: profileId,
+            certification_id: c.certificationId,
+            validade: c.validade || null,
+            numero_registro: c.numeroRegistro?.trim() || null,
+          }))
+        );
+        if (insErr) throw new Error(insErr.message);
+      }
+      emitRefresh('users');
+      return;
+    }
+
+    const allCerts = readStorage<Certification[]>(KEYS.certifications, DEFAULT_CERTIFICATIONS);
+    const certMap = new Map(allCerts.map((c) => [c.id, c]));
+    const users = readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES);
+    writeStorage(
+      KEYS.users,
+      users.map((u) => {
+        if (u.uid !== profileId) return u;
+        return {
+          ...u,
+          certifications: certs.map((c) => {
+            const meta = certMap.get(c.certificationId);
+            return {
+              profileId,
+              certificationId: c.certificationId,
+              certificationCodigo: meta?.codigo,
+              certificationNome: meta?.nome,
+              exigeArpt: meta?.exigeArpt,
+              validade: c.validade || null,
+              numeroRegistro: c.numeroRegistro?.trim() || null,
+            };
+          }),
+        };
+      }),
+      'USERS_UPDATED'
+    );
+    emitRefresh('users');
+  },
+
+  // ===========================================================================
+  // CONFIGURAÇÃO DE COLETA DE RESÍDUOS (CRONOGRAMA / DIAS / HORÁRIOS)
+  // ===========================================================================
+
+  subscribeWasteCollectionSettings(
+    callback: (settings: WasteCollectionSettings) => void
+  ): () => void {
+    if (isSupabaseConfigured && supabase) {
+      const fetchSettings = async () => {
+        const { data, error } = await supabase!
+          .from('waste_collection_settings')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!error && data) {
+          const mapped: WasteCollectionSettings = {
+            id: Number(data.id ?? 1),
+            diasSemana: Array.isArray(data.dias_semana) ? data.dias_semana : [],
+            horarioInicio: String(data.horario_inicio || '08:00').slice(0, 5),
+            horarioFim: String(data.horario_fim || '16:00').slice(0, 5),
+            janelasExtras: data.janelas_extras || undefined,
+            observacoes: data.observacoes || undefined,
+            updatedAt: data.updated_at || undefined,
+          };
+          localStorage.setItem(KEYS.wasteSettings, JSON.stringify(mapped));
+          callback(mapped);
+          return;
+        }
+        callback(readStorage<WasteCollectionSettings>(KEYS.wasteSettings, DEFAULT_WASTE_COLLECTION_SETTINGS));
+      };
+      fetchSettings();
+      const rt = supabase
+        .channel('sigmanu_waste_settings_rt')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'waste_collection_settings' }, fetchSettings)
+        .subscribe();
+      const onLocalRefresh = () => fetchSettings();
+      window.addEventListener('sigmanu:refresh:wasteSettings', onLocalRefresh);
+      return () => {
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:wasteSettings', onLocalRefresh);
+      };
+    }
+
+    callback(readStorage<WasteCollectionSettings>(KEYS.wasteSettings, DEFAULT_WASTE_COLLECTION_SETTINGS));
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'WASTE_SETTINGS_UPDATED') callback(event.data.payload);
+    };
+    const onLocalRefresh = () =>
+      callback(readStorage<WasteCollectionSettings>(KEYS.wasteSettings, DEFAULT_WASTE_COLLECTION_SETTINGS));
+    channel?.addEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:wasteSettings', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:wasteSettings', onLocalRefresh);
+    };
+  },
+
+  async saveWasteCollectionSettings(
+    settings: Omit<WasteCollectionSettings, 'id' | 'updatedAt'> & { id?: number }
+  ): Promise<WasteCollectionSettings> {
+    const agora = new Date().toISOString();
+    const mapped: WasteCollectionSettings = {
+      id: 1,
+      diasSemana: settings.diasSemana,
+      horarioInicio: settings.horarioInicio,
+      horarioFim: settings.horarioFim,
+      janelasExtras: settings.janelasExtras?.trim() || undefined,
+      observacoes: settings.observacoes?.trim() || undefined,
+      updatedAt: agora,
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('waste_collection_settings').upsert({
+        id: 1,
+        dias_semana: mapped.diasSemana,
+        horario_inicio: mapped.horarioInicio,
+        horario_fim: mapped.horarioFim,
+        janelas_extras: mapped.janelasExtras || null,
+        observacoes: mapped.observacoes || null,
+        updated_at: agora,
+      });
+      if (error) throw new Error(error.message);
+      localStorage.setItem(KEYS.wasteSettings, JSON.stringify(mapped));
+      emitRefresh('wasteSettings');
+      return mapped;
+    }
+
+    writeStorage(KEYS.wasteSettings, mapped, 'WASTE_SETTINGS_UPDATED');
+    emitRefresh('wasteSettings');
+    return mapped;
+  },
+
+  // ===========================================================================
+  // GOVERNANÇA DE EQUIPAMENTOS, COTAÇÕES DE TERCEIROS E ARPT
+  // ===========================================================================
+
+  async addServiceOrderQuote(
+    serviceOrderId: string,
+    input: {
+      fornecedor: string;
+      cnpj?: string;
+      valor: number;
+      prazoExecucao?: string;
+      observacoes?: string;
+      selecionada?: boolean;
+    },
+    actor?: UserProfile
+  ): Promise<ServiceOrderQuote> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('service_order_quotes')
+        .insert({
+          service_order_id: serviceOrderId,
+          fornecedor: input.fornecedor.trim(),
+          cnpj: input.cnpj?.trim() || null,
+          valor: Number(input.valor || 0),
+          prazo_execucao: input.prazoExecucao?.trim() || null,
+          observacoes: input.observacoes?.trim() || null,
+          selecionada: Boolean(input.selecionada),
+          created_by: actor?.uid || null,
+        })
+        .select('*')
+        .single();
+      if (error || !data) throw new Error(error?.message || 'Erro ao adicionar cotação.');
+      emitRefresh('tickets');
+      return mapQuoteRow(data);
+    }
+
+    const quote: ServiceOrderQuote = {
+      id: `qt_${Date.now()}`,
+      serviceOrderId,
+      fornecedor: input.fornecedor.trim(),
+      cnpj: input.cnpj?.trim() || undefined,
+      valor: Number(input.valor || 0),
+      prazoExecucao: input.prazoExecucao?.trim() || undefined,
+      observacoes: input.observacoes?.trim() || undefined,
+      selecionada: Boolean(input.selecionada),
+      createdBy: actor?.uid,
+      criadoEm: agora,
+    };
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === serviceOrderId);
+    if (idx !== -1) {
+      const currentAuth = tickets[idx].autorizacao || { status: 'EM_COTACAO' as EquipmentAuthStatus, quotes: [] };
+      tickets[idx].autorizacao = {
+        ...currentAuth,
+        quotes: [...(currentAuth.quotes || []), quote],
+      };
+      tickets[idx].atualizadoEm = agora;
+      writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+      emitRefresh('tickets');
+    }
+    return quote;
+  },
+
+  async deleteServiceOrderQuote(quoteId: string, serviceOrderId?: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('service_order_quotes').delete().eq('id', quoteId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const updated = tickets.map((t) => {
+      if (serviceOrderId && t.id !== serviceOrderId) return t;
+      if (!t.autorizacao?.quotes) return t;
+      return {
+        ...t,
+        autorizacao: {
+          ...t.autorizacao,
+          quotes: t.autorizacao.quotes.filter((q) => q.id !== quoteId),
+        },
+        atualizadoEm: new Date().toISOString(),
+      };
+    });
+    writeStorage(KEYS.tickets, updated, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async authorizeEquipmentInternal(
+    ticketId: string,
+    actor: UserProfile,
+    obs?: string
+  ): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'novo',
+          tipo_atendimento: 'INTERNO',
+          autorizacao_status: 'APROVADO_INTERNO',
+          autorizado_por: actor.uid,
+          autorizado_por_nome: actor.nome,
+          autorizado_em: agora,
+          autorizacao_observacoes: obs?.trim() || null,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+
+      await insertAuditLog(ticketId, actor, 'AUTORIZACAO_EQUIPAMENTO_INTERNO', {
+        observacoes: obs?.trim() || null,
+      });
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'supervisor',
+        titulo: 'Equipamento autorizado para manutenção interna',
+        mensagem: obs?.trim() || `Liberado por ${actor.nome} para triagem e designação.`,
+        tipo: 'APROVACAO',
+      });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+      this.dispatchWebPush({
+        targetRoles: ['supervisor', 'admin'],
+        excludeProfileId: actor.uid,
+        title: 'Equipamento autorizado (Interno)',
+        body: obs?.trim() || `${actor.nome} liberou a O.S. para execução interna.`,
+        ticketId,
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'novo';
+    tickets[idx].tipoAtendimento = 'INTERNO';
+    tickets[idx].autorizacao = {
+      ...tickets[idx].autorizacao,
+      status: 'APROVADO_INTERNO',
+      autorizadoPor: actor.uid,
+      autorizadoPorNome: actor.nome,
+      autorizadoEm: agora,
+      observacoes: obs?.trim() || undefined,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+
+    this.pushLocalNotification({
+      ticketId,
+      targetRole: 'supervisor',
+      titulo: `Equipamento Autorizado (${tickets[idx].numeroOS})`,
+      mensagem: obs?.trim() || `Liberado por ${actor.nome} para manutenção interna.`,
+      tipo: 'APROVACAO',
+    });
+  },
+
+  async startEquipmentQuoting(
+    ticketId: string,
+    actor: UserProfile,
+    obs?: string
+  ): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'em_cotacao_terceiro',
+          tipo_atendimento: 'EXTERNO',
+          autorizacao_status: 'EM_COTACAO',
+          autorizado_por: actor.uid,
+          autorizado_por_nome: actor.nome,
+          autorizado_em: agora,
+          autorizacao_observacoes: obs?.trim() || null,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+
+      await insertAuditLog(ticketId, actor, 'INICIO_COTACAO_TERCEIRO', {
+        observacoes: obs?.trim() || null,
+      });
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'gestao',
+        titulo: 'Equipamento encaminhado para cotação externa',
+        mensagem: obs?.trim() || `${actor.nome} iniciou cotação com fornecedores.`,
+        tipo: 'INFO',
+      });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'em_cotacao_terceiro';
+    tickets[idx].tipoAtendimento = 'EXTERNO';
+    tickets[idx].autorizacao = {
+      ...tickets[idx].autorizacao,
+      status: 'EM_COTACAO',
+      autorizadoPor: actor.uid,
+      autorizadoPorNome: actor.nome,
+      autorizadoEm: agora,
+      observacoes: obs?.trim() || undefined,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async finalizeEquipmentThirdParty(
+    ticketId: string,
+    actor: UserProfile,
+    input: {
+      empresa: string;
+      sapProcesso: string;
+      valorFinal: number;
+      periodoInicio?: string;
+      periodoFim?: string;
+      quoteId?: string;
+      observacoes?: string;
+    }
+  ): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      if (input.quoteId) {
+        await supabase
+          .from('service_order_quotes')
+          .update({ selecionada: false })
+          .eq('service_order_id', ticketId);
+        await supabase
+          .from('service_order_quotes')
+          .update({ selecionada: true })
+          .eq('id', input.quoteId);
+      }
+
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'finalizado',
+          tipo_atendimento: 'EXTERNO',
+          autorizacao_status: 'APROVADO_TERCEIRO',
+          autorizado_por: actor.uid,
+          autorizado_por_nome: actor.nome,
+          autorizado_em: agora,
+          autorizacao_observacoes: input.observacoes?.trim() || null,
+          terceiro_empresa: input.empresa.trim(),
+          terceiro_sap_processo: input.sapProcesso.trim(),
+          terceiro_valor_final: Number(input.valorFinal || 0),
+          terceiro_periodo_inicio: input.periodoInicio || null,
+          terceiro_periodo_fim: input.periodoFim || null,
+          avaliacao_status: 'APROVADO',
+          avaliacao_observacoes:
+            input.observacoes?.trim() ||
+            `Execução terceirizada aprovada — ${input.empresa.trim()} (SAP: ${input.sapProcesso.trim()}).`,
+          aprovado_por: actor.uid,
+          aprovado_por_nome: actor.nome,
+          aprovado_por_nif: actor.nif,
+          aprovado_em: agora,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+
+      await insertAuditLog(ticketId, actor, 'FINALIZACAO_TERCEIRO_EQUIPAMENTO', {
+        empresa: input.empresa.trim(),
+        sapProcesso: input.sapProcesso.trim(),
+        valorFinal: Number(input.valorFinal || 0),
+        periodoInicio: input.periodoInicio || null,
+        periodoFim: input.periodoFim || null,
+        quoteId: input.quoteId || null,
+      });
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'supervisor',
+        titulo: 'O.S. de Equipamento finalizada por terceiro',
+        mensagem: `${input.empresa.trim()} • SAP ${input.sapProcesso.trim()} • R$ ${Number(input.valorFinal || 0).toFixed(2)}`,
+        tipo: 'APROVACAO',
+      });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+      this.dispatchWebPush({
+        targetRoles: ['supervisor', 'gestao', 'admin'],
+        excludeProfileId: actor.uid,
+        title: 'Equipamento finalizado (Terceiro)',
+        body: `${input.empresa.trim()} — Processo SAP ${input.sapProcesso.trim()}.`,
+        ticketId,
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    const prevQuotes = tickets[idx].autorizacao?.quotes || [];
+    const updatedQuotes = input.quoteId
+      ? prevQuotes.map((q) => ({ ...q, selecionada: q.id === input.quoteId }))
+      : prevQuotes;
+    tickets[idx].status = 'finalizado';
+    tickets[idx].tipoAtendimento = 'EXTERNO';
+    tickets[idx].autorizacao = {
+      ...tickets[idx].autorizacao,
+      status: 'APROVADO_TERCEIRO',
+      autorizadoPor: actor.uid,
+      autorizadoPorNome: actor.nome,
+      autorizadoEm: agora,
+      observacoes: input.observacoes?.trim() || undefined,
+      terceiroEmpresa: input.empresa.trim(),
+      terceiroSapProcesso: input.sapProcesso.trim(),
+      terceiroValorFinal: Number(input.valorFinal || 0),
+      terceiroPeriodoInicio: input.periodoInicio || undefined,
+      terceiroPeriodoFim: input.periodoFim || undefined,
+      quotes: updatedQuotes,
+    };
+    tickets[idx].avaliacao = {
+      status: 'APROVADO',
+      observacoes:
+        input.observacoes?.trim() ||
+        `Execução terceirizada aprovada — ${input.empresa.trim()} (SAP: ${input.sapProcesso.trim()}).`,
+      validadoPor: {
+        uid: actor.uid,
+        nome: actor.nome,
+        nif: actor.nif,
+        email: actor.email,
+        validadoEm: agora,
+      },
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async rejectEquipmentAuthorization(
+    ticketId: string,
+    actor: UserProfile,
+    motivo: string
+  ): Promise<void> {
+    const agora = new Date().toISOString();
+    const motivoLimpo = (motivo || '').trim() || 'Solicitação recusada pela Gestão.';
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({
+          status: 'cancelado',
+          autorizacao_status: 'RECUSADO',
+          autorizado_por: actor.uid,
+          autorizado_por_nome: actor.nome,
+          autorizado_em: agora,
+          autorizacao_observacoes: motivoLimpo,
+          updated_at: agora,
+        })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+
+      await insertAuditLog(ticketId, actor, 'RECUSA_AUTORIZACAO_EQUIPAMENTO', {
+        motivo: motivoLimpo,
+      });
+
+      await supabase.from('in_app_notifications').insert({
+        service_order_id: ticketId,
+        target_role: 'supervisor',
+        titulo: 'Autorização de equipamento recusada',
+        mensagem: motivoLimpo,
+        tipo: 'PENDENCIA',
+      });
+
+      emitRefresh('tickets');
+      emitRefresh('notifications');
+      this.dispatchWebPush({
+        targetRoles: ['supervisor', 'admin'],
+        excludeProfileId: actor.uid,
+        title: 'Equipamento recusado pela Gestão',
+        body: motivoLimpo,
+        ticketId,
+      });
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].status = 'cancelado';
+    tickets[idx].autorizacao = {
+      ...tickets[idx].autorizacao,
+      status: 'RECUSADO',
+      autorizadoPor: actor.uid,
+      autorizadoPorNome: actor.nome,
+      autorizadoEm: agora,
+      observacoes: motivoLimpo,
+    };
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async saveArptData(
+    ticketId: string,
+    arpt: ArptData,
+    exigeArpt?: boolean
+  ): Promise<void> {
+    const agora = new Date().toISOString();
+    const arptPayload: ArptData = { ...arpt, atualizadoEm: agora };
+
+    if (isSupabaseConfigured && supabase) {
+      const updatePayload: Record<string, unknown> = {
+        arpt_dados: arptPayload,
+        updated_at: agora,
+      };
+      if (exigeArpt !== undefined) {
+        updatePayload.exige_arpt = Boolean(exigeArpt);
+      }
+      const { error } = await supabase
+        .from('service_orders')
+        .update(updatePayload)
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].arptDados = arptPayload;
+    if (exigeArpt !== undefined) {
+      tickets[idx].exigeArpt = Boolean(exigeArpt);
+    }
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async setTicketRequiresArpt(ticketId: string, exigeArpt: boolean): Promise<void> {
+    const agora = new Date().toISOString();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('service_orders')
+        .update({ exige_arpt: Boolean(exigeArpt), updated_at: agora })
+        .eq('id', ticketId);
+      if (error) throw new Error(error.message);
+      emitRefresh('tickets');
+      return;
+    }
+
+    const tickets = readStorage<Ticket[]>(KEYS.tickets, INITIAL_TICKETS);
+    const idx = tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) return;
+    tickets[idx].exigeArpt = Boolean(exigeArpt);
+    tickets[idx].atualizadoEm = agora;
+    writeStorage(KEYS.tickets, tickets, 'TICKETS_UPDATED');
+    emitRefresh('tickets');
+  },
+
+  async uploadUserAvatar(file: File, userId: string): Promise<string> {
+    const { blob, dataUrl } = await compressImageFile(file, 320, 0.82);
+
+    if (isSupabaseConfigured && supabase) {
+      const path = `avatars/${userId}-${Date.now()}.jpg`;
+      const { error } = await supabase.storage
+        .from('os-photos')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw new Error(`Falha ao enviar avatar: ${error.message}`);
+
+      const { data } = supabase.storage.from('os-photos').getPublicUrl(path);
+      return data.publicUrl;
+    }
+
+    return dataUrl;
   },
 
   // ===========================================================================
@@ -2382,31 +3646,31 @@ export const MaintenanceService = {
       const fetchUsers = async () => {
         const { data, error } = await supabase!
           .from('profiles')
-          .select('*')
+          .select('*, user_certifications(*, certifications(codigo, nome, exige_arpt))')
           .order('nome', { ascending: true });
         if (!error && data) {
-          callback(
-            data.map((p: any) => ({
-              uid: p.id,
-              nome: p.nome,
-              cargo: p.cargo || undefined,
-              email: p.email,
-              nif: p.nif,
-              role: p.role,
-              setor: p.setor || undefined,
-              especialidade: p.especialidade || undefined,
-              ativo: Boolean(p.ativo),
-            }))
-          );
+          callback(data.map(mapProfileRow));
+          return;
+        }
+        const { data: simpleData } = await supabase!
+          .from('profiles')
+          .select('*')
+          .order('nome', { ascending: true });
+        if (simpleData) {
+          callback(simpleData.map(mapProfileRow));
         }
       };
       fetchUsers();
       const rt = supabase
         .channel('sigmanu_profiles_rt')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, fetchUsers)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_certifications' }, fetchUsers)
         .subscribe();
+      const onLocalRefresh = () => fetchUsers();
+      window.addEventListener('sigmanu:refresh:users', onLocalRefresh);
       return () => {
         supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:users', onLocalRefresh);
       };
     }
 
@@ -2414,8 +3678,13 @@ export const MaintenanceService = {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === 'USERS_UPDATED') callback(event.data.payload);
     };
+    const onLocalRefresh = () => callback(readStorage<UserProfile[]>(KEYS.users, DEFAULT_TEAM_PROFILES));
     channel?.addEventListener('message', onMessage);
-    return () => channel?.removeEventListener('message', onMessage);
+    window.addEventListener('sigmanu:refresh:users', onLocalRefresh);
+    return () => {
+      channel?.removeEventListener('message', onMessage);
+      window.removeEventListener('sigmanu:refresh:users', onLocalRefresh);
+    };
   },
 
   async createTeamUser(input: {
@@ -2427,6 +3696,9 @@ export const MaintenanceService = {
     setor?: string;
     especialidade?: string;
     password: string;
+    podeAprovarEquipamento?: boolean;
+    supervisorReserva?: boolean;
+    avatarUrl?: string;
   }): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.rpc('admin_create_user', {
@@ -2438,6 +3710,9 @@ export const MaintenanceService = {
         p_setor: input.setor || null,
         p_especialidade: input.especialidade || null,
         p_password: input.password,
+        p_pode_aprovar_equipamento: Boolean(input.podeAprovarEquipamento),
+        p_supervisor_reserva: Boolean(input.supervisorReserva),
+        p_avatar_url: input.avatarUrl || null,
       });
       if (error) throw new Error(error.message);
       emitRefresh('users');
@@ -2454,6 +3729,10 @@ export const MaintenanceService = {
       role: input.role,
       setor: input.setor?.trim() || undefined,
       especialidade: input.especialidade?.trim() || undefined,
+      podeAprovarEquipamento: Boolean(input.podeAprovarEquipamento),
+      supervisorReserva: Boolean(input.supervisorReserva),
+      avatarUrl: input.avatarUrl || undefined,
+      certifications: [],
       ativo: true,
     });
     writeStorage(KEYS.users, list, 'USERS_UPDATED');
@@ -2471,6 +3750,9 @@ export const MaintenanceService = {
       especialidade?: string;
       ativo: boolean;
       newPassword?: string;
+      podeAprovarEquipamento?: boolean;
+      supervisorReserva?: boolean;
+      avatarUrl?: string;
     }
   ): Promise<void> {
     if (isSupabaseConfigured && supabase) {
@@ -2484,6 +3766,11 @@ export const MaintenanceService = {
         p_especialidade: input.especialidade || null,
         p_ativo: input.ativo,
         p_new_password: input.newPassword?.trim() || null,
+        p_pode_aprovar_equipamento:
+          input.podeAprovarEquipamento !== undefined ? Boolean(input.podeAprovarEquipamento) : null,
+        p_supervisor_reserva:
+          input.supervisorReserva !== undefined ? Boolean(input.supervisorReserva) : null,
+        p_avatar_url: input.avatarUrl !== undefined ? input.avatarUrl || null : null,
       });
       if (error) throw new Error(error.message);
       emitRefresh('users');
@@ -2503,6 +3790,15 @@ export const MaintenanceService = {
               role: input.role,
               setor: input.setor?.trim() || undefined,
               especialidade: input.especialidade?.trim() || undefined,
+              podeAprovarEquipamento:
+                input.podeAprovarEquipamento !== undefined
+                  ? Boolean(input.podeAprovarEquipamento)
+                  : u.podeAprovarEquipamento,
+              supervisorReserva:
+                input.supervisorReserva !== undefined
+                  ? Boolean(input.supervisorReserva)
+                  : u.supervisorReserva,
+              avatarUrl: input.avatarUrl !== undefined ? input.avatarUrl || undefined : u.avatarUrl,
               ativo: input.ativo,
             }
           : u
@@ -2810,6 +4106,79 @@ export const MaintenanceService = {
       await supabase.functions.invoke('send-web-push', { body: payload });
     } catch {
       console.info('[SIG-Manut] Edge Function send-web-push indisponível no momento.');
+    }
+  },
+
+  /**
+   * Envia push real de teste via Edge Function diretamente para o próprio usuário
+   * (sem excludeProfileId).
+   */
+  async sendServerTestPush(profileId: string): Promise<{
+    ok: boolean;
+    sent: number;
+    failed: number;
+    totalTargets: number;
+    message: string;
+  }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        ok: false,
+        sent: 0,
+        failed: 0,
+        totalTargets: 0,
+        message: 'Push real do servidor requer conexão ativa com o Supabase.',
+      };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke('send-web-push', {
+        body: {
+          targetProfileIds: [profileId],
+          title: 'SIG-Manut — Teste Push do Servidor',
+          body: 'Notificação real recebida! Alertas em segundo plano ativos neste aparelho.',
+          url: '/',
+          tag: `sig-manut-server-test-${Date.now()}`,
+        },
+      });
+      if (error) {
+        return {
+          ok: false,
+          sent: 0,
+          failed: 0,
+          totalTargets: 0,
+          message: error.message || 'Falha ao invocar send-web-push.',
+        };
+      }
+      const sent = Number(data?.sent ?? 0);
+      const failed = Number(data?.failed ?? 0);
+      const totalTargets = Number(data?.totalTargets ?? 0);
+      if (totalTargets === 0) {
+        return {
+          ok: false,
+          sent,
+          failed,
+          totalTargets,
+          message: 'Nenhum aparelho registrado para este perfil em push_subscriptions.',
+        };
+      }
+      return {
+        ok: sent > 0,
+        sent,
+        failed,
+        totalTargets,
+        message:
+          sent > 0
+            ? `Push enviado para ${sent} de ${totalTargets} aparelho(s)!`
+            : `Falha ao entregar push (${failed} erro(s) em ${totalTargets} alvo(s)).`,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        sent: 0,
+        failed: 0,
+        totalTargets: 0,
+        message: err?.message || 'Erro ao acionar send-web-push.',
+      };
     }
   },
 

@@ -73,7 +73,10 @@ Deno.serve(async (req: Request) => {
     let finalUrl = "/";
     let finalRoles: string[] = [];
     let finalProfileIds: string[] = [];
-    let excludeId = caller?.id;
+    let excludeId: string | undefined =
+      typeof payload.excludeProfileId === "string" && payload.excludeProfileId.trim().length > 0
+        ? payload.excludeProfileId.trim()
+        : undefined;
 
     if (!caller) {
       // Fluxo anônimo: apenas abertura pública QR Code recente (< 10 min), conteúdo derivado do banco
@@ -104,15 +107,19 @@ Deno.serve(async (req: Request) => {
             : "Coleta de Resíduos";
         finalTitle = `Nova Coleta de Resíduos ${order.numero_os}`;
         finalBody = `${order.environment_nome} — ${residuos} (aberta via QR Code).`.slice(0, 240);
+      } else if (order.categoria === "EQUIPAMENTO") {
+        finalTitle = `Autorização Pendente — ${order.numero_os}`;
+        finalBody = `${order.environment_nome} (Equipamento) aberta via QR Code (aguardando autorização da Gestão).`.slice(0, 240);
+      } else if (order.categoria === "TRANSPORTE") {
+        finalTitle = `Novo Transporte ${order.numero_os}`;
+        finalBody = `${order.environment_nome} (Transporte) aberto via QR Code.`.slice(0, 240);
       } else {
         const catLabel =
           order.categoria === "PREDIAL"
             ? "Predial"
-            : order.categoria === "EQUIPAMENTO"
-            ? "Equipamento"
             : order.categoria === "UNIDADE_MOVEL"
             ? "Unidade Móvel"
-            : String(order.categoria).replace("_", " ");
+            : String(order.categoria).replace(/_/g, " ");
         finalTitle = `Nova O.S. ${order.numero_os}`;
         finalBody = `${order.environment_nome} (${catLabel}) aberta via QR Code.`.slice(0, 240);
       }
@@ -180,7 +187,7 @@ Deno.serve(async (req: Request) => {
 
     if (cfgErr || !config?.vapid_public_key || !config?.vapid_private_key) {
       return new Response(
-        JSON.stringify({ error: "Configuração Web Push indisponível." }),
+        JSON.stringify({ sent: 0, failed: 0, totalTargets: 0, error: "Configuração Web Push indisponível." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -235,7 +242,7 @@ Deno.serve(async (req: Request) => {
     );
   } catch {
     return new Response(
-      JSON.stringify({ error: "Erro interno ao processar Web Push." }),
+      JSON.stringify({ sent: 0, failed: 0, totalTargets: 0, error: "Erro interno ao processar Web Push." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

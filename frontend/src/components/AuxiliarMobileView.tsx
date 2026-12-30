@@ -13,13 +13,16 @@ import {
   ChevronRight,
   RotateCcw,
 } from 'lucide-react';
-import { Ticket } from '../types';
+import { Certification, Ticket, UrgencyTag, WasteCollectionSettings } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { OfficialExecutionView } from './OfficialExecutionView';
 
 interface AuxiliarMobileViewProps {
   tickets: Ticket[];
   onSelectTicket?: (ticket: Ticket) => void;
+  wasteCollectionSettings?: WasteCollectionSettings;
+  urgencyTags?: UrgencyTag[];
+  certifications?: Certification[];
 }
 
 function formatTimer(startIso: string, tick: number): string {
@@ -30,7 +33,12 @@ function formatTimer(startIso: string, tick: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export const AuxiliarMobileView: React.FC<AuxiliarMobileViewProps> = ({ tickets }) => {
+export const AuxiliarMobileView: React.FC<AuxiliarMobileViewProps> = ({
+  tickets,
+  wasteCollectionSettings,
+  urgencyTags,
+  certifications,
+}) => {
   const { currentUser, isAdmin, isSupervisor } = useAuth();
   const [filtro, setFiltro] = useState<'pendentes' | 'em_execucao' | 'material' | 'concluidas'>(
     'pendentes',
@@ -68,6 +76,9 @@ export const AuxiliarMobileView: React.FC<AuxiliarMobileViewProps> = ({ tickets 
     return (
       <OfficialExecutionView
         ticket={activeTicket}
+        wasteCollectionSettings={wasteCollectionSettings}
+        urgencyTags={urgencyTags}
+        certifications={certifications}
         onBack={(msg) => {
           setActiveTicketId(null);
           if (msg) setFeedbackMsg(msg);

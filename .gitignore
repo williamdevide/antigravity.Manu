@@ -20,6 +20,9 @@ backend/.env
 # Supabase CLI temp
 supabase/.temp/
 
+# Local generated reels / heavy media binaries
+media/
+
 # Logs
 npm-debug.log*
 yarn-debug.log*

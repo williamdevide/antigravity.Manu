@@ -22,7 +22,7 @@ export function startTitleBlink(alertLabel = '🔔 Nova Notificação • SIG-Ma
   blinkTimer = window.setInterval(() => {
     document.title = showAlert ? alertLabel : originalTitle;
     showAlert = !showAlert;
-  }, 900);
+  }, 700);
 
   const onFocus = () => {
     stopTitleBlink();
@@ -37,10 +37,10 @@ export function startTitleBlink(alertLabel = '🔔 Nova Notificação • SIG-Ma
 export function playNotificationChime() {
   if (typeof window === 'undefined') return;
 
-  // Vibração tátil no celular (padrão duplo)
+  // Vibração tátil reforçada no celular
   try {
     if ('vibrate' in navigator) {
-      navigator.vibrate([200, 100, 200]);
+      navigator.vibrate([300, 120, 300, 120, 450]);
     }
   } catch {
     // ignora
@@ -76,7 +76,7 @@ export function playNotificationChime() {
 
 export function triggerIncomingAlert(title?: string) {
   playNotificationChime();
-  if (typeof document !== 'undefined' && document.hidden) {
+  if (typeof document !== 'undefined') {
     startTitleBlink(title ? `🔔 ${title}` : '🔔 Nova Notificação • SIG-Manut');
   }
 }
