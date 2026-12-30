@@ -24,6 +24,14 @@ import {
   WasteCollectionSettings,
   ServiceOrderQuote,
   ArptData,
+  AuditModule,
+  AuditOperation,
+  AuditSeverity,
+  AuditLogEntry,
+  AuditLogFilters,
+  AuditLogStats,
+  AuditLogQueryResult,
+  AuditChainVerification,
 } from '../types';
 
 export const DEFAULT_ROLE_DEFINITIONS: RoleDefinition[] = [
@@ -47,6 +55,7 @@ function emitRefresh(
     | 'roles'
     | 'cleanings'
     | 'notifications'
+    | 'audit'
 ) {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(`sigmanu:refresh:${topic}`));
@@ -809,6 +818,7 @@ const KEYS = {
   cleanings: 'sigmanu_v2_cleanings',
   notifications: 'sigmanu_v2_notifications',
   settings: 'sigmanu_v2_settings',
+  auditLogs: 'sigmanu_v4_audit_logs',
 };
 
 const channel =
@@ -848,25 +858,176 @@ function getEffectiveActorRole(actor: UserProfile): string {
   return actor.role;
 }
 
+const VALID_AUDIT_MODULES: ReadonlySet<string> = new Set<AuditModule>([
+  'OS',
+  'LIMPEZA',
+  'RESIDUOS',
+  'USUARIOS',
+  'AMBIENTES',
+  'CADASTROS',
+  'SEGURANCA',
+  'DOCUMENTOS',
+  'SISTEMA',
+]);
+
+const VALID_AUDIT_OPERATIONS: ReadonlySet<string> = new Set<AuditOperation>([
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'ACTION',
+]);
+
+const VALID_AUDIT_SEVERITIES: ReadonlySet<string> = new Set<AuditSeverity>([
+  'INFO',
+  'WARN',
+  'CRITICAL',
+]);
+
+const MAX_DEMO_AUDIT_LOGS = 200;
+let demoAuditMemoryBuffer: AuditLogEntry[] = [];
+
+function normalizeFilterText(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeAuditDateBoundary(value: string | undefined, endOfDay: boolean): string | null {
+  const clean = normalizeFilterText(value);
+  if (!clean) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    const dt = new Date(`${clean}${endOfDay ? 'T23:59:59.999' : 'T00:00:00.000'}`);
+    return Number.isNaN(dt.getTime()) ? clean : dt.toISOString();
+  }
+  return clean;
+}
+
+function readDemoAuditLogs(): AuditLogEntry[] {
+  try {
+    const raw = localStorage.getItem(KEYS.auditLogs);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        demoAuditMemoryBuffer = parsed as AuditLogEntry[];
+        return demoAuditMemoryBuffer;
+      }
+    }
+  } catch {
+    // fallback em memória se localStorage estiver indisponível
+  }
+  return demoAuditMemoryBuffer;
+}
+
+function appendDemoAuditLog(entry: Omit<AuditLogEntry, 'id' | 'seqNum' | 'criadoEm'>): void {
+  const existing = readDemoAuditLogs();
+  const nextSeq = existing.reduce((max, item) => Math.max(max, item.seqNum ?? 0), 0) + 1;
+  const prevHash = existing[0]?.eventHash ?? 'GENESIS';
+  const record: AuditLogEntry = {
+    ...entry,
+    id: `demo-audit-${Date.now()}-${nextSeq}`,
+    seqNum: nextSeq,
+    prevHash,
+    eventHash: `demo-${nextSeq.toString(16).padStart(8, '0')}`,
+    criadoEm: new Date().toISOString(),
+  };
+  const next = [record, ...existing].slice(0, MAX_DEMO_AUDIT_LOGS);
+  demoAuditMemoryBuffer = next;
+  try {
+    writeStorage(KEYS.auditLogs, next, 'AUDIT_UPDATED');
+  } catch {
+    // ignora erro de quota no modo demo
+  }
+  emitRefresh('audit');
+}
+
+function mapAuditLogRow(row: any): AuditLogEntry {
+  const rawModulo = String(row?.modulo ?? 'SISTEMA').toUpperCase();
+  const rawOperacao = String(row?.operacao ?? 'ACTION').toUpperCase();
+  const rawSeveridade = String(row?.severidade ?? 'INFO').toUpperCase();
+
+  return {
+    id: String(row?.id ?? ''),
+    seqNum: row?.seq_num != null ? Number(row.seq_num) : undefined,
+    ticketId: row?.service_order_id || undefined,
+    actorId: row?.actor_id || undefined,
+    actorNome: String(row?.actor_nome ?? 'Sistema'),
+    actorRole: String(row?.actor_role ?? 'sistema'),
+    modulo: (VALID_AUDIT_MODULES.has(rawModulo) ? rawModulo : 'SISTEMA') as AuditModule,
+    entidade: String(row?.entidade ?? 'system'),
+    entidadeId: row?.entidade_id || undefined,
+    entidadeLabel: row?.entidade_label || undefined,
+    operacao: (VALID_AUDIT_OPERATIONS.has(rawOperacao) ? rawOperacao : 'ACTION') as AuditOperation,
+    severidade: (VALID_AUDIT_SEVERITIES.has(rawSeveridade) ? rawSeveridade : 'INFO') as AuditSeverity,
+    acao: String(row?.acao ?? ''),
+    dadosAnteriores:
+      row?.dados_anteriores && typeof row.dados_anteriores === 'object'
+        ? (row.dados_anteriores as Record<string, unknown>)
+        : row?.dados_anteriores === null
+        ? null
+        : undefined,
+    dadosNovos:
+      row?.dados_novos && typeof row.dados_novos === 'object'
+        ? (row.dados_novos as Record<string, unknown>)
+        : row?.dados_novos === null
+        ? null
+        : undefined,
+    camposAlterados: Array.isArray(row?.campos_alterados)
+      ? row.campos_alterados.map(String)
+      : undefined,
+    detalhes:
+      row?.detalhes && typeof row.detalhes === 'object'
+        ? (row.detalhes as Record<string, unknown>)
+        : undefined,
+    origem: row?.origem || undefined,
+    prevHash: row?.prev_hash || undefined,
+    eventHash: row?.event_hash || undefined,
+    criadoEm: String(row?.created_at ?? new Date().toISOString()),
+  };
+}
+
+function buildAuditStats(entries: AuditLogEntry[]): AuditLogStats {
+  const porModulo: Record<string, number> = {};
+  const uniqueActors = new Set<string>();
+  let criticos = 0;
+  let alertas = 0;
+
+  for (const item of entries) {
+    porModulo[item.modulo] = (porModulo[item.modulo] ?? 0) + 1;
+    if (item.severidade === 'CRITICAL') criticos += 1;
+    if (item.severidade === 'WARN') alertas += 1;
+    const actorKey = item.actorId || item.actorNome;
+    if (actorKey) uniqueActors.add(actorKey);
+  }
+
+  return {
+    totalPeriodo: entries.length,
+    criticos,
+    alertas,
+    atoresUnicos: uniqueActors.size,
+    porModulo,
+  };
+}
+
 async function insertAuditLog(
   ticketId: string | null,
   actor: UserProfile,
   acao: string,
   detalhes: Record<string, unknown> = {}
 ) {
-  if (!isSupabaseConfigured || !supabase) return;
-  try {
-    await supabase.from('audit_logs').insert({
-      service_order_id: ticketId,
-      actor_id: actor.uid,
-      actor_nome: actor.nome,
-      actor_role: getEffectiveActorRole(actor),
-      acao,
-      detalhes,
-    });
-  } catch {
-    // Auditoria não deve interromper o fluxo operacional
-  }
+  const severidade: AuditSeverity = acao.includes('RECUSA') ? 'WARN' : 'INFO';
+  await MaintenanceService.logOperationalEvent({
+    acao,
+    modulo: 'OS',
+    entidade: 'service_orders',
+    entidadeId: ticketId || undefined,
+    serviceOrderId: ticketId || undefined,
+    severidade,
+    detalhes: {
+      actorNome: actor.nome,
+      actorRole: getEffectiveActorRole(actor),
+      ...detalhes,
+    },
+  });
 }
 
 function mapQuoteRow(q: any): ServiceOrderQuote {
@@ -4643,6 +4804,244 @@ export const MaintenanceService = {
       insertedOrders: demoTickets.length,
       insertedCleanings: demoCleanings.length,
       message: `Dados de exemplo inseridos! ${demoTickets.length} O.S. e ${demoCleanings.length} registro(s) de limpeza carregados.`,
+    };
+  },
+
+  // ===========================================================================
+  // AUDITORIA OPERACIONAL 360° (SIG-MANUT v4.2.0)
+  // ===========================================================================
+
+  async logOperationalEvent(input: {
+    acao: string;
+    modulo?: AuditModule;
+    entidade?: string;
+    entidadeId?: string;
+    entidadeLabel?: string;
+    serviceOrderId?: string;
+    severidade?: AuditSeverity;
+    detalhes?: Record<string, unknown>;
+  }): Promise<void> {
+    const modulo: AuditModule = input.modulo ?? 'SISTEMA';
+    const entidade = input.entidade ?? 'system';
+    const severidade: AuditSeverity = input.severidade ?? 'INFO';
+    const detalhes = input.detalhes ?? {};
+
+    if (!isSupabaseConfigured || !supabase) {
+      appendDemoAuditLog({
+        ticketId: input.serviceOrderId || undefined,
+        actorNome: String(detalhes.actorNome ?? 'Usuário Demo'),
+        actorRole: String(detalhes.actorRole ?? 'admin'),
+        modulo,
+        entidade,
+        entidadeId: input.entidadeId || undefined,
+        entidadeLabel: input.entidadeLabel || undefined,
+        operacao: 'ACTION',
+        severidade,
+        acao: input.acao,
+        detalhes,
+        origem: 'app',
+      });
+      return;
+    }
+
+    try {
+      await supabase.rpc('log_operational_event', {
+        p_acao: input.acao,
+        p_modulo: modulo,
+        p_entidade: entidade,
+        p_entidade_id: input.entidadeId ?? null,
+        p_entidade_label: input.entidadeLabel ?? null,
+        p_service_order_id: input.serviceOrderId ?? null,
+        p_severidade: severidade,
+        p_detalhes: detalhes,
+      });
+    } catch {
+      // Auditoria não deve interromper o fluxo operacional
+    }
+  },
+
+  async queryAuditLogs(filters: AuditLogFilters): Promise<AuditLogQueryResult> {
+    const pSearch = normalizeFilterText(filters.search);
+    const pModulo =
+      filters.modulo && filters.modulo !== 'TODOS' ? filters.modulo : null;
+    const pOperacao =
+      filters.operacao && filters.operacao !== 'TODAS' ? filters.operacao : null;
+    const pSeveridade =
+      filters.severidade && filters.severidade !== 'TODAS' ? filters.severidade : null;
+    const pActorId = normalizeFilterText(filters.actorId);
+    const pDateFrom = normalizeAuditDateBoundary(filters.dateFrom, false);
+    const pDateTo = normalizeAuditDateBoundary(filters.dateTo, true);
+    const pLimit = Math.max(1, Math.min(2000, filters.limit ?? 50));
+    const pOffset = Math.max(0, filters.offset ?? 0);
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('list_audit_logs', {
+        p_search: pSearch,
+        p_modulo: pModulo,
+        p_operacao: pOperacao,
+        p_severidade: pSeveridade,
+        p_actor_id: pActorId,
+        p_date_from: pDateFrom,
+        p_date_to: pDateTo,
+        p_limit: pLimit,
+        p_offset: pOffset,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const rawItems = Array.isArray(data?.items) ? data.items : [];
+      const items = rawItems.map(mapAuditLogRow);
+      const rawStats = data?.stats ?? {};
+      const stats: AuditLogStats = {
+        totalPeriodo: Number(rawStats.total_periodo ?? rawStats.totalPeriodo ?? 0),
+        criticos: Number(rawStats.criticos ?? 0),
+        alertas: Number(rawStats.alertas ?? 0),
+        atoresUnicos: Number(rawStats.atores_unicos ?? rawStats.atoresUnicos ?? 0),
+        porModulo:
+          (rawStats.por_modulo ?? rawStats.porModulo) &&
+          typeof (rawStats.por_modulo ?? rawStats.porModulo) === 'object'
+            ? ((rawStats.por_modulo ?? rawStats.porModulo) as Record<string, number>)
+            : {},
+      };
+
+      return {
+        items,
+        total: Number(data?.total ?? items.length),
+        stats,
+      };
+    }
+
+    const searchLower = pSearch?.toLowerCase() ?? null;
+    const fromMs = pDateFrom ? new Date(pDateFrom).getTime() : null;
+    const toMs = pDateTo ? new Date(pDateTo).getTime() : null;
+
+    const filtered = readDemoAuditLogs().filter((entry) => {
+      if (pModulo && entry.modulo !== pModulo) return false;
+      if (pOperacao && entry.operacao !== pOperacao) return false;
+      if (pSeveridade && entry.severidade !== pSeveridade) return false;
+      if (pActorId && entry.actorId !== pActorId) return false;
+
+      if (fromMs !== null || toMs !== null) {
+        const entryMs = new Date(entry.criadoEm).getTime();
+        if (fromMs !== null && !Number.isNaN(fromMs) && entryMs < fromMs) return false;
+        if (toMs !== null && !Number.isNaN(toMs) && entryMs > toMs) return false;
+      }
+
+      if (searchLower) {
+        const haystack = [
+          entry.acao,
+          entry.actorNome,
+          entry.actorRole,
+          entry.modulo,
+          entry.entidade,
+          entry.entidadeLabel,
+          entry.entidadeId,
+          entry.ticketId,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchLower)) return false;
+      }
+
+      return true;
+    });
+
+    return {
+      items: filtered.slice(pOffset, pOffset + pLimit),
+      total: filtered.length,
+      stats: buildAuditStats(filtered),
+    };
+  },
+
+  async verifyAuditChain(): Promise<AuditChainVerification> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('verify_audit_chain');
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const rawFirstBrokenSeq = data?.first_broken_seq ?? data?.firstBrokenSeq;
+      return {
+        valid: Boolean(data?.valid),
+        totalChecked: Number(data?.total_checked ?? data?.totalChecked ?? 0),
+        brokenCount: Number(data?.broken_count ?? data?.brokenCount ?? 0),
+        firstBrokenId: data?.first_broken_id ?? data?.firstBrokenId ?? null,
+        firstBrokenSeq: rawFirstBrokenSeq != null ? Number(rawFirstBrokenSeq) : null,
+        checkedAt: String(data?.checked_at ?? data?.checkedAt ?? new Date().toISOString()),
+      };
+    }
+
+    const logs = readDemoAuditLogs();
+    return {
+      valid: true,
+      totalChecked: logs.length,
+      brokenCount: 0,
+      firstBrokenId: null,
+      firstBrokenSeq: null,
+      checkedAt: new Date().toISOString(),
+    };
+  },
+
+  async getServiceOrderAuditTrail(ticketId: string): Promise<AuditLogEntry[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('get_service_order_audit_trail', {
+        p_service_order_id: ticketId,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      return Array.isArray(data) ? data.map(mapAuditLogRow) : [];
+    }
+
+    return readDemoAuditLogs().filter(
+      (entry) => entry.ticketId === ticketId || (entry.modulo === 'OS' && entry.entidadeId === ticketId)
+    );
+  },
+
+  subscribeAuditLogs(onInsert: () => void): () => void {
+    let debounceTimer: number | null = null;
+    const schedule = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        onInsert();
+      }, 400);
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const rt = supabase
+        .channel('sigmanu_audit_logs_rt')
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'audit_logs' },
+          schedule
+        )
+        .subscribe();
+
+      const onLocalRefresh = () => schedule();
+      window.addEventListener('sigmanu:refresh:audit', onLocalRefresh);
+
+      return () => {
+        if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+        supabase!.removeChannel(rt);
+        window.removeEventListener('sigmanu:refresh:audit', onLocalRefresh);
+      };
+    }
+
+    const onLocalRefresh = () => schedule();
+    window.addEventListener('sigmanu:refresh:audit', onLocalRefresh);
+    const onBcMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'AUDIT_UPDATED') schedule();
+    };
+    channel?.addEventListener('message', onBcMessage);
+
+    return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      window.removeEventListener('sigmanu:refresh:audit', onLocalRefresh);
+      channel?.removeEventListener('message', onBcMessage);
     };
   },
 };

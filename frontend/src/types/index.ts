@@ -24,7 +24,8 @@ export type AppSection =
   | 'ambientes'
   | 'etiquetas'
   | 'usuarios'
-  | 'cargos';
+  | 'cargos'
+  | 'auditoria';
 
 export interface RoleDefinition {
   code: string;
@@ -262,14 +263,78 @@ export interface InAppNotification {
   criadoEm: string;
 }
 
+export type AuditModule =
+  | 'OS'
+  | 'LIMPEZA'
+  | 'RESIDUOS'
+  | 'USUARIOS'
+  | 'AMBIENTES'
+  | 'CADASTROS'
+  | 'SEGURANCA'
+  | 'DOCUMENTOS'
+  | 'SISTEMA';
+
+export type AuditOperation = 'INSERT' | 'UPDATE' | 'DELETE' | 'ACTION';
+
+export type AuditSeverity = 'INFO' | 'WARN' | 'CRITICAL';
+
 export interface AuditLogEntry {
   id: string;
+  seqNum?: number;
   ticketId?: string;
+  actorId?: string;
   actorNome: string;
   actorRole: string;
+  modulo: AuditModule;
+  entidade: string;
+  entidadeId?: string;
+  entidadeLabel?: string;
+  operacao: AuditOperation;
+  severidade: AuditSeverity;
   acao: string;
+  dadosAnteriores?: Record<string, unknown> | null;
+  dadosNovos?: Record<string, unknown> | null;
+  camposAlterados?: string[];
   detalhes?: Record<string, unknown>;
+  origem?: string;
+  prevHash?: string;
+  eventHash?: string;
   criadoEm: string;
+}
+
+export interface AuditLogFilters {
+  search?: string;
+  modulo?: AuditModule | 'TODOS';
+  operacao?: AuditOperation | 'TODAS';
+  severidade?: AuditSeverity | 'TODAS';
+  actorId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditLogStats {
+  totalPeriodo: number;
+  criticos: number;
+  alertas: number;
+  atoresUnicos: number;
+  porModulo: Record<string, number>;
+}
+
+export interface AuditLogQueryResult {
+  items: AuditLogEntry[];
+  total: number;
+  stats: AuditLogStats;
+}
+
+export interface AuditChainVerification {
+  valid: boolean;
+  totalChecked: number;
+  brokenCount: number;
+  firstBrokenId?: string | null;
+  firstBrokenSeq?: number | null;
+  checkedAt: string;
 }
 
 export interface Ticket {

@@ -29,6 +29,10 @@ import {
   Ban,
   Receipt,
   Check,
+  ScrollText,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   Ticket,
@@ -42,6 +46,7 @@ import {
   AssigneeRole,
   ArptData,
   RoomEnvironment,
+  AuditLogEntry,
 } from '../types';
 import {
   MaintenanceService,
@@ -66,7 +71,40 @@ interface TicketDetailModalProps {
   rooms?: RoomEnvironment[];
 }
 
-type StepId = 1 | 2 | 3;
+type StepId = 1 | 2 | 3 | 4;
+
+const AUDIT_OP_BADGE: Record<string, string> = {
+  INSERT: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+  UPDATE: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+  DELETE: 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border-red-200 dark:border-red-800',
+  ACTION: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+};
+
+const AUDIT_SEV_STYLE: Record<string, { badge: string; dot: string }> = {
+  CRITICAL: {
+    badge: 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300 border-red-300 dark:border-red-800',
+    dot: 'bg-[#b01020] ring-red-200 dark:ring-red-900',
+  },
+  WARN: {
+    badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+    dot: 'bg-amber-500 ring-amber-200 dark:ring-amber-900',
+  },
+  INFO: {
+    badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+    dot: 'bg-[#004B8D] dark:bg-sky-400 ring-sky-200 dark:ring-sky-900',
+  },
+};
+
+function formatAuditValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
 
 const DAY_LABELS: Record<string, string> = {
   SEG: 'Seg',
@@ -119,11 +157,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
 }) => {
   const {
     currentUser,
+    isAdmin,
+    isGestao,
+    isEffectiveSupervisor,
     canTriage: isSupervisor,
     canExecute,
     canApproveEquipment,
     isBackupSupervisor,
   } = useAuth();
+  const canViewOsAudit = isAdmin || isGestao || isEffectiveSupervisor;
   const conclusaoFileRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<StepId>(1);
@@ -183,6 +225,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // Etapa 4 — Auditoria 360° da O.S.
+  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditLoadedForId, setAuditLoadedForId] = useState<string | null>(null);
+  const [expandedAuditIds, setExpandedAuditIds] = useState<Record<string, boolean>>({});
+
   // Seleciona automaticamente a etapa certa conforme status atual da O.S.
   useEffect(() => {
     if (!ticket || !isOpen) return;
@@ -236,6 +285,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     setShowReturnBox(false);
     setMotivoDevolucao('');
     setErro(null);
+    setAuditEntries([]);
+    setAuditError(null);
+    setAuditLoadedForId(null);
+    setExpandedAuditIds({});
     if (currentUser?.uid) setWlAuxiliarUid(currentUser.uid);
     else if (teamProfiles.length > 0) setWlAuxiliarUid(teamProfiles[0].uid);
   }, [ticket?.id, isOpen]);
@@ -772,10 +825,29 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
     ? 'Unid. Móvel'
     : ticket.categoria.replace('_', ' ');
 
+  const loadAuditTrail = async (ticketId: string) => {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const data = await MaintenanceService.getServiceOrderAuditTrail(ticketId);
+      setAuditEntries(data);
+      setAuditLoadedForId(ticketId);
+    } catch (err: any) {
+      setAuditError(err?.message || 'Erro ao carregar histórico de auditoria.');
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  const toggleAuditExpand = (id: string) => {
+    setExpandedAuditIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const steps: Array<{ id: StepId; label: string; desc: string }> = [
     { id: 1, label: 'Triagem', desc: isEquipmentBlocked ? 'Aguard. Gestão' : 'Urgência e equipe' },
     { id: 2, label: 'Execução', desc: isRunning ? 'Cronômetro ativo' : 'Tempo e fotos' },
     { id: 3, label: 'Aprovação', desc: 'Antes × Depois' },
+    ...(canViewOsAudit ? [{ id: 4 as StepId, label: 'Auditoria', desc: 'Histórico 360°' }] : []),
   ];
 
   const resolvedSap =
@@ -831,12 +903,21 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 printServiceOrderDocument(printableTicket, {
                   urgencyTags,
                   wasteConfig: wasteCollectionSettings,
-                })
-              }
+                });
+                void MaintenanceService.logOperationalEvent({
+                  acao: 'IMPRESSAO_OS',
+                  modulo: 'DOCUMENTOS',
+                  entidade: 'service_orders',
+                  entidadeId: ticket.id,
+                  entidadeLabel: ticket.numeroOS,
+                  serviceOrderId: ticket.id,
+                  severidade: 'INFO',
+                });
+              }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer transition-colors"
               title="Imprimir Ordem de Serviço"
             >
@@ -865,16 +946,25 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Stepper Visual de 3 Etapas */}
-        <div className="grid grid-cols-3 border-b border-[#d8d9e0] dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
+        {/* Stepper Visual de Etapas */}
+        <div
+          className={`grid border-b border-[#d8d9e0] dark:border-slate-800 bg-slate-50 dark:bg-slate-900 ${
+            steps.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+          }`}
+        >
           {steps.map((s, idx) => {
             const active = step === s.id;
             return (
               <button
                 type="button"
                 key={s.id}
-                onClick={() => setStep(s.id)}
-                className={`relative py-3 px-2 sm:px-4 flex items-center justify-center sm:justify-start gap-2.5 text-left transition-colors cursor-pointer ${
+                onClick={() => {
+                  setStep(s.id);
+                  if (s.id === 4 && canViewOsAudit && auditLoadedForId !== ticket.id) {
+                    void loadAuditTrail(ticket.id);
+                  }
+                }}
+                className={`relative py-3 px-2 sm:px-4 flex items-center justify-center sm:justify-start gap-2 text-left transition-colors cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-[#111827] text-[#b01020] dark:text-red-400 border-b-2 border-[#b01020]'
                     : 'text-[#4b5563] dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
@@ -887,14 +977,16 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                       : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {s.id}
+                  {s.id === 4 ? <ScrollText className="w-3.5 h-3.5" /> : s.id}
                 </span>
                 <div className="hidden sm:block min-w-0">
                   <div className="text-xs font-extrabold leading-none">{s.label}</div>
                   <div className="text-[10px] opacity-80 mt-0.5 truncate">{s.desc}</div>
                 </div>
-                <span className="sm:hidden text-xs font-extrabold">{s.label}</span>
-                {idx < 2 && <ChevronRight className="w-3.5 h-3.5 opacity-30 hidden md:block ml-auto" />}
+                <span className="sm:hidden text-[11px] font-extrabold truncate">{s.label}</span>
+                {idx < steps.length - 1 && (
+                  <ChevronRight className="w-3.5 h-3.5 opacity-30 hidden md:block ml-auto" />
+                )}
               </button>
             );
           })}
@@ -2113,6 +2205,216 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-semibold text-center">
                   Aguardando conferência e aprovação final do Supervisor.
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* ETAPA 4: TRILHA DE AUDITORIA 360° */}
+          {step === 4 && canViewOsAudit && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#d8d9e0] dark:border-slate-800">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ScrollText className="w-4 h-4 text-[#b01020] dark:text-red-400 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide truncate">
+                    Trilha de Auditoria 360° — {ticket.numeroOS}
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[#4b5563] dark:text-slate-300">
+                    {auditEntries.length} evento(s)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={auditLoading}
+                  onClick={() => void loadAuditTrail(ticket.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
+                  <span>Atualizar</span>
+                </button>
+              </div>
+
+              {auditError && (
+                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-bold text-red-800 dark:text-red-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{auditError}</span>
+                </div>
+              )}
+
+              {auditLoading && auditEntries.length === 0 ? (
+                <div className="p-8 text-center text-xs font-bold text-[#4b5563] dark:text-slate-400">
+                  Carregando histórico auditável da O.S....
+                </div>
+              ) : auditEntries.length === 0 ? (
+                <div className="p-8 rounded-2xl border border-dashed border-[#d8d9e0] dark:border-slate-700 text-center text-xs text-[#4b5563] dark:text-slate-400">
+                  Nenhum evento de auditoria registrado para esta O.S. até o momento.
+                </div>
+              ) : (
+                <ol className="relative border-l-2 border-slate-200 dark:border-slate-700 ml-2.5 space-y-3">
+                  {auditEntries.map((entry) => {
+                    const sevStyle = AUDIT_SEV_STYLE[entry.severidade] || AUDIT_SEV_STYLE.INFO;
+                    const opStyle = AUDIT_OP_BADGE[entry.operacao] || AUDIT_OP_BADGE.ACTION;
+                    const beforeObj =
+                      entry.dadosAnteriores && typeof entry.dadosAnteriores === 'object'
+                        ? entry.dadosAnteriores
+                        : null;
+                    const afterObj =
+                      entry.dadosNovos && typeof entry.dadosNovos === 'object'
+                        ? entry.dadosNovos
+                        : null;
+                    const diffKeys = Array.from(
+                      new Set([
+                        ...Object.keys(beforeObj || {}),
+                        ...Object.keys(afterObj || {}),
+                      ]),
+                    ).filter((k) => k !== 'updated_at');
+                    const hasDetails =
+                      entry.detalhes && Object.keys(entry.detalhes).length > 0;
+                    const hasExpandable = diffKeys.length > 0 || Boolean(hasDetails);
+                    const isExpanded = Boolean(expandedAuditIds[entry.id]);
+
+                    return (
+                      <li key={entry.id} className="pl-5 relative">
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -left-[7px] top-3 w-3 h-3 rounded-full ring-4 ${sevStyle.dot}`}
+                        />
+                        <div className="rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900/70 p-3 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-extrabold text-[#0f172a] dark:text-slate-100">
+                                  {entry.acao}
+                                </span>
+                                <span
+                                  className={`text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border ${opStyle}`}
+                                >
+                                  {entry.operacao}
+                                </span>
+                                <span
+                                  className={`text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border ${sevStyle.badge}`}
+                                >
+                                  {entry.severidade}
+                                </span>
+                                {entry.origem && (
+                                  <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                                    {entry.origem}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[#4b5563] dark:text-slate-400">
+                                <strong className="text-[#374151] dark:text-slate-200">
+                                  {entry.actorNome}
+                                </strong>{' '}
+                                ({entry.actorRole}) •{' '}
+                                <span className="font-mono">
+                                  {new Date(entry.criadoEm).toLocaleString('pt-BR')}
+                                </span>
+                                {entry.entidade && (
+                                  <span className="ml-1.5 text-[10px] font-mono opacity-80">
+                                    [{entry.entidade}]
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {hasExpandable && (
+                              <button
+                                type="button"
+                                onClick={() => toggleAuditExpand(entry.id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#d8d9e0] dark:border-slate-700 text-[10.5px] font-bold text-[#004B8D] dark:text-sky-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                              >
+                                <span>{isExpanded ? 'Ocultar diff' : 'Ver diff'}</span>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          {entry.camposAlterados && entry.camposAlterados.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[10px] font-bold text-[#4b5563] dark:text-slate-400 mr-0.5">
+                                Campos:
+                              </span>
+                              {entry.camposAlterados.map((campo) => (
+                                <span
+                                  key={campo}
+                                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-300"
+                                >
+                                  {campo}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {isExpanded && (
+                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                              {diffKeys.length > 0 && (
+                                <div className="overflow-x-auto rounded-lg border border-[#d8d9e0] dark:border-slate-700">
+                                  <table className="w-full text-[11px] border-collapse">
+                                    <thead>
+                                      <tr className="bg-slate-50 dark:bg-slate-800/80 text-left">
+                                        <th className="px-2.5 py-1.5 font-bold text-[#4b5563] dark:text-slate-300 border-b border-[#d8d9e0] dark:border-slate-700">
+                                          Campo
+                                        </th>
+                                        <th className="px-2.5 py-1.5 font-bold text-amber-800 dark:text-amber-300 border-b border-[#d8d9e0] dark:border-slate-700">
+                                          Antes
+                                        </th>
+                                        <th className="px-2.5 py-1.5 font-bold text-emerald-800 dark:text-emerald-300 border-b border-[#d8d9e0] dark:border-slate-700">
+                                          Depois
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                      {diffKeys.map((key) => {
+                                        const beforeVal = formatAuditValue(beforeObj?.[key]);
+                                        const afterVal = formatAuditValue(afterObj?.[key]);
+                                        const changed = beforeVal !== afterVal;
+                                        return (
+                                          <tr
+                                            key={key}
+                                            className={
+                                              changed
+                                                ? 'bg-amber-50/40 dark:bg-amber-950/15'
+                                                : ''
+                                            }
+                                          >
+                                            <td className="px-2.5 py-1.5 font-mono font-bold align-top whitespace-nowrap">
+                                              {key}
+                                            </td>
+                                            <td className="px-2.5 py-1.5 font-mono text-amber-900 dark:text-amber-200 align-top whitespace-pre-wrap break-words max-w-[200px]">
+                                              {beforeVal}
+                                            </td>
+                                            <td className="px-2.5 py-1.5 font-mono text-emerald-900 dark:text-emerald-200 align-top whitespace-pre-wrap break-words max-w-[200px]">
+                                              {afterVal}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+
+                              {hasDetails && (
+                                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-1">
+                                  <div className="text-[10px] font-bold uppercase text-[#4b5563] dark:text-slate-400">
+                                    Detalhes Adicionais
+                                  </div>
+                                  <pre className="text-[10.5px] font-mono whitespace-pre-wrap break-words text-[#374151] dark:text-slate-200">
+                                    {JSON.stringify(entry.detalhes, null, 2)}
+                                  </pre>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </div>
           )}

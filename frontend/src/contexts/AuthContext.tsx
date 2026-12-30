@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
+import { MaintenanceService } from '../services/maintenanceService';
 import { UserProfile, UserRole } from '../types';
 
 export const DEMO_OWNER_EMAIL = 'williamdevide@gmail.com';
@@ -27,6 +28,7 @@ interface AuthContextType {
   canTriage: boolean;
   canExecute: boolean;
   canViewAnalytics: boolean;
+  canViewAudit: boolean;
 }
 
 const makeDemoAvatar = (initials: string, bg: string) =>
@@ -235,11 +237,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         : error.message;
       return { error: msg };
     }
+    void MaintenanceService.logOperationalEvent({
+      acao: 'LOGIN_SUCESSO',
+      modulo: 'SEGURANCA',
+      entidade: 'auth',
+      entidadeLabel: resolvedEmail,
+      severidade: 'INFO',
+      detalhes: { via: clean.includes('@') ? 'email' : 'username' },
+    });
     return {};
   };
 
   const signOut = async () => {
     if (isSupabaseConfigured && supabase) {
+      await MaintenanceService.logOperationalEvent({
+        acao: 'LOGOUT',
+        modulo: 'SEGURANCA',
+        entidade: 'auth',
+        entidadeId: currentUser?.uid,
+        entidadeLabel: currentUser?.email,
+        severidade: 'INFO',
+      }).catch(() => {});
       await supabase.auth.signOut();
       setCurrentUser(null);
     } else {
@@ -294,6 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         canTriage: isEffectiveSupervisor,
         canExecute: isAdmin || isSupervisor || isAuxiliar,
         canViewAnalytics: isAdmin || isGestao || isSupervisor,
+        canViewAudit: isAdmin || isGestao,
       }}
     >
       {children}

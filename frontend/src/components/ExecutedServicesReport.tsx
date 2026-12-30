@@ -18,6 +18,7 @@ import {
   Recycle,
 } from 'lucide-react';
 import { Ticket, OsCategory } from '../types';
+import { MaintenanceService } from '../services/maintenanceService';
 
 interface ExecutedServicesReportProps {
   tickets: Ticket[];
@@ -76,6 +77,17 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
 
   const totalHHTFiltrado = filtrados.reduce((acc, t) => acc + (t.totalHHT || 0), 0);
 
+  const handlePrintReport = () => {
+    void MaintenanceService.logOperationalEvent({
+      acao: 'IMPRESSAO_RELATORIO_CONFERENCIA',
+      modulo: 'DOCUMENTOS',
+      entidade: 'service_orders',
+      severidade: 'INFO',
+      detalhes: { total_listado: filtrados.length },
+    });
+    window.print();
+  };
+
   return (
     <div className="space-y-5">
       {/* Barra de Filtros e Impressão */}
@@ -97,7 +109,7 @@ export const ExecutedServicesReport: React.FC<ExecutedServicesReportProps> = ({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintReport}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#b01020] hover:bg-[#8f0d19] text-white text-xs font-bold shadow-xs cursor-pointer"
           >
             <Printer className="w-4 h-4" />

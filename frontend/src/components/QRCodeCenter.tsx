@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { RoomEnvironment } from '../types';
 import { exportRoomsQRPdf } from '../utils/qrPdfExport';
+import { MaintenanceService } from '../services/maintenanceService';
 
 interface QRCodeCenterProps {
   rooms: RoomEnvironment[];
@@ -63,6 +64,14 @@ export const QRCodeCenter: React.FC<QRCodeCenterProps> = ({ rooms, onOpenQRPageF
     setExporting(true);
     try {
       await exportRoomsQRPdf(targetRooms, origin);
+      void MaintenanceService.logOperationalEvent({
+        acao: 'EXPORTACAO_QR_PDF',
+        modulo: 'DOCUMENTOS',
+        entidade: 'environments',
+        entidadeLabel: `${targetRooms.length} QR Codes`,
+        severidade: 'INFO',
+        detalhes: { quantidade: targetRooms.length },
+      });
     } catch (err: any) {
       alert(err.message || 'Erro ao gerar PDF dos QR Codes.');
     } finally {

@@ -49,6 +49,7 @@ const SECTION_TITLES: Record<AppSection, { title: string; subtitle: string }> = 
   etiquetas: { title: 'Etiquetas de Classificação', subtitle: 'Etiquetas com cor, nível, SLA, ARPT e NRs exigidas' },
   usuarios: { title: 'Usuários', subtitle: 'Gestão hierárquica da equipe e perfis' },
   cargos: { title: 'Níveis de Acesso', subtitle: 'Configuração de nomes e cores dos níveis (Admin)' },
+  auditoria: { title: 'Auditoria Operacional', subtitle: 'Trilha imutável 360° com diff Antes × Depois e integridade SHA-256' },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({

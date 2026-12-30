@@ -26,6 +26,7 @@ import {
   Recycle,
   Database,
   Trash2,
+  ScrollText,
 } from 'lucide-react';
 import { AppSection, RoleDefinition } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -99,6 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isBackupSupervisor,
     canApproveEquipment,
     canViewAnalytics,
+    canViewAudit,
     canManageDemoData,
     signOut,
   } = useAuth();
@@ -211,6 +213,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: 'Central de BI',
           Icon: BarChart3,
           show: canViewAnalytics,
+        },
+        {
+          id: 'auditoria',
+          section: 'auditoria',
+          label: 'Auditoria Operacional',
+          Icon: ScrollText,
+          show: canViewAudit,
         },
       ],
     },
@@ -350,7 +359,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Cabeçalho com Logo Mamute + SIG-Manut */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-[#d8d9e0] dark:border-slate-800 shrink-0">
-          <MamutLogo size="sm" showText showSubtitle version="v4.1" />
+          <MamutLogo size="sm" showText showSubtitle version="v4.2" />
           <button
             type="button"
             onClick={onCloseMobile}

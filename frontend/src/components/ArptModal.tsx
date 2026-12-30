@@ -197,6 +197,15 @@ const ArptModalContent: React.FC<ArptModalContentProps> = ({
       onSaved?.(payload);
       if (shouldPrint) {
         printArptDocument(ticket, payload);
+        void MaintenanceService.logOperationalEvent({
+          acao: 'IMPRESSAO_ARPT',
+          modulo: 'DOCUMENTOS',
+          entidade: 'service_orders',
+          entidadeId: ticket.id,
+          entidadeLabel: ticket.numeroOS,
+          serviceOrderId: ticket.id,
+          severidade: 'INFO',
+        });
       }
       setFeedback({
         type: 'success',

@@ -2,6 +2,37 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo, seguindo **Semantic Versioning** e **Conventional Commits**.
 
+## [4.2.0] - 2026-12-30
+
+### Added
+- **Auditoria Operacional 360° (`018_operational_audit_360.sql`):**
+  - Evolução imutável (WORM) de `public.audit_logs` com `seq_num`, `modulo`, `entidade`, `entidade_id`, `entidade_label`, `operacao`, `severidade`, `dados_anteriores`, `dados_novos`, `campos_alterados`, `origem`, `prev_hash` e `event_hash` (cadeia `SHA-256` gerada e verificada pela mesma função auxiliar `public.compute_audit_event_hash`).
+  - Sanitização recursiva `public.sanitize_audit_payload` mascarando `password`/`senha`/`token`/`secret`/`p256dh`/`auth_key`/`jwt`/`api_key` e omitindo imagens `data:image/` > 200 caracteres (LGPD / PSI v.05).
+  - Triggers automáticos `AFTER INSERT OR UPDATE OR DELETE` nas **17 tabelas** operacionais e de cadastros (`service_orders`, `service_order_assignees`, `work_logs`, `service_order_photos`, `service_order_materials`, `service_order_quotes`, `cleaning_logs`, `profiles`, `user_certifications`, `environments`, `urgency_tags`, `tag_certifications`, `certifications`, `waste_types`, `waste_collection_settings`, `role_definitions`, `notification_settings`).
+  - Exceção controlada via `public.is_inside_demo_rpc()` (`PG_CONTEXT`) permitindo wipe/reseed exclusivamente dentro de `admin_reset_demo_data()` e `admin_seed_demo_data()` (sem permitir `UPDATE`/`DELETE` diretos).
+  - Realtime em `public.audit_logs` + 4 RPCs `SECURITY DEFINER`: `log_operational_event`, `list_audit_logs` (até `2000` registros), `verify_audit_chain` e `get_service_order_audit_trail`.
+- **Painel de Auditoria Operacional (`AuditLogsView.tsx` & `auditExport.ts`):**
+  - Menu **Relatórios & BI → Auditoria Operacional** restrito a `admin` e `gestao` (`canViewAudit`).
+  - KPIs (`Total no Período`, `Eventos Críticos`, `Alertas / Avisos`, `Atores Únicos`), barra clicável de distribuição por módulo, filtros combinados, atualização Realtime, paginação (`50`/página), drawer de Diff **Antes × Depois**, Verificador de Integridade SHA-256, exportação CSV (UTF-8 BOM + anti-formula injection) e relatório A4 paisagem (`escapeHtml`).
+- **Aba Auditoria por O.S. & Instrumentação de Eventos:**
+  - Nova 4ª aba **Auditoria** em `TicketDetailModal.tsx` (Admin, Gestão e Supervisor efetivo) com timeline cronológica e diff expansível.
+  - Eventos explícitos: `LOGIN_SUCESSO`, `LOGOUT`, `IMPRESSAO_OS`, `IMPRESSAO_ARPT`, `IMPRESSAO_RELATORIO_CONFERENCIA`, `EXPORTACAO_QR_PDF`, `EXPORTACAO_AUDITORIA_CSV` e `IMPRESSAO_RELATORIO_AUDITORIA`.
+- **Troca da Própria Senha (`017_change_own_password_rpc.sql`, `ChangePasswordModal.tsx`):**
+  - Acesso rápido no rodapé do `Sidebar` e ícone de chave na `Navbar`, validando senha atual via `extensions.crypt` (mín. 3 chars) com log `SENHA_ALTERADA_PROPRIA`.
+- **Login por Nome de Usuário (`014` & `015`):**
+  - Autenticação por `username` ou `email` via `resolve_login_email` com trava definitiva de `username` e `email` na edição.
+
+### Fixed
+- **Ambientes (`016_clear_duplicate_env_observacao.sql`):** removida duplicação de `localizacao_sap` no campo `observacao` (`45` ambientes mantêm `localizacao_sap`, `0` duplicações).
+- **Exportação CSV de Auditoria (`maintenanceService.ts`):** limite `pLimit` ajustado de `500` para `2000` (alinhado com `AuditLogsView.tsx` e `list_audit_logs`).
+
+### Security
+- RLS em `public.audit_logs`: `audit_select_admin_gestao`, `audit_select_supervisor_os` e `audit_insert_auth` reforçada (`actor_id IS NULL OR actor_id = auth.uid()`).
+- Todas as 4 RPCs de auditoria com `REVOKE ALL FROM PUBLIC, anon` e `GRANT EXECUTE TO authenticated` + checagem de role interna; `is_inside_demo_rpc()` revogada de `PUBLIC, anon, authenticated`.
+
+### Changed
+- Versão atualizada para **`4.2.0`** em `package.json`, `frontend/package.json`, `SplashScreen.tsx`, `Sidebar.tsx` e `App.tsx`.
+
 ## [4.1.0] - 2026-12-30
 
 ### Added
