@@ -81,6 +81,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
   const [editing, setEditing] = useState<UserProfile | null>(null);
   const [nome, setNome] = useState('');
   const [username, setUsername] = useState('');
+  const [usernameTouched, setUsernameTouched] = useState(false);
   const [cargo, setCargo] = useState('');
   const [email, setEmail] = useState('');
   const [nif, setNif] = useState('');
@@ -172,6 +173,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
     setEditing(null);
     setNome('');
     setUsername('');
+    setUsernameTouched(false);
     setCargo('');
     setEmail('');
     setNif('');
@@ -192,6 +194,7 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
     setEditing(u);
     setNome(u.nome);
     setUsername(u.username || '');
+    setUsernameTouched(true);
     setCargo(u.cargo || '');
     setEmail(u.email);
     setNif(u.nif);
@@ -272,6 +275,10 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
       setErro('Informe um e-mail válido e senha inicial com pelo menos 3 caracteres.');
       return;
     }
+    if (!editing && username.trim().length < 2) {
+      setErro('Informe um nome de usuário com pelo menos 2 caracteres.');
+      return;
+    }
     if (editing && password.trim().length > 0 && password.trim().length < 3) {
       setErro('A nova senha deve ter pelo menos 3 caracteres.');
       return;
@@ -288,7 +295,6 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
       if (editing) {
         await MaintenanceService.updateTeamUser(editing.uid, {
           nome,
-          username,
           cargo,
           nif,
           role,
@@ -615,7 +621,19 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
                     type="text"
                     required
                     value={nome}
-                    onChange={(e) => setNome(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNome(val);
+                      if (!editing && !usernameTouched) {
+                        const slug = val
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '')
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '.')
+                          .replace(/^\.+|\.+$/g, '');
+                        setUsername(slug);
+                      }
+                    }}
                     className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
                 </div>
@@ -645,30 +663,54 @@ export const UsersCrud: React.FC<UsersCrudProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold mb-1">Usuário de login (opcional)</label>
+                    <label className="block text-xs font-bold mb-1">Nome de usuário *</label>
                     <input
                       type="text"
+                      required
                       value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Ex.: luis.andre (auto pelo nome)"
+                      onChange={(e) => {
+                        setUsernameTouched(true);
+                        setUsername(e.target.value.toLowerCase().replace(/\s+/g, '.'));
+                      }}
+                      placeholder="Ex.: luis.andre"
                       autoCapitalize="none"
                       spellCheck={false}
                       className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
                     />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                      E-mail e nome de usuário são definitivos após o cadastro.
+                    </p>
                   </div>
                 </div>
               ) : (
-                <div>
-                  <label className="block text-xs font-bold mb-1">Usuário de login (opcional)</label>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Ex.: luis.andre"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
-                  />
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold mb-1 text-slate-500 dark:text-slate-400">
+                        E-mail institucional (definitivo)
+                      </label>
+                      <input
+                        type="email"
+                        disabled
+                        value={email}
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 cursor-not-allowed"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1 text-slate-500 dark:text-slate-400">
+                        Nome de usuário (definitivo)
+                      </label>
+                      <input
+                        type="text"
+                        disabled
+                        value={username}
+                        className="w-full p-2.5 rounded-xl border border-[#d8d9e0] dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 font-mono text-xs cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Definitivos após o cadastro — apenas a senha pode ser alterada como credencial de acesso.
+                  </p>
                 </div>
               )}
 
